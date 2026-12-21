@@ -41,7 +41,8 @@
   - Frontend code scaffolded in `frontend/` (6 routes, AppShell, React Flow 7-agent graph, local CSV preview, synthetic dataset config UI, Settings overview). Both `typecheck` and `lint` verified `PASS`.
   - Git repository initialized on `main` (`649ea9d Initial Commit`) with all 5 feature branches created and pushed to `origin`.
 - **In Review:**
-  - `ORCH-01` (`backend/app/schemas/` — canonical Pydantic v2 schemas + 9 passing `unittest` tests) implemented on `feature/orchestration`; awaiting review from Members 2, 3, and 5.
+  - `ORCH-01` (`backend/app/schemas/` — canonical Pydantic v2 schemas + 9 passing tests) pushed on `feature/orchestration`; awaiting review from Members 2, 3, and 5.
+  - `ORCH-02` (`backend/app/services/llm/` — `LLMProvider` abstraction + Groq, OpenAI, Anthropic, Ollama adapters, failover, 10 passing mocked tests) implemented on `feature/orchestration`; awaiting review from Member 5.
 - **Pending Verification / Not Started:**
   - `FOUNDATION-04` production `npm --prefix frontend run build` check not yet re-run since `node_modules` recovered.
   - Remaining Phase 2–7 modules (`LLMProvider`, FastAPI routes, SQLite DB, SSE streaming, LangGraph workflow, Docker container, and all 7 agents).

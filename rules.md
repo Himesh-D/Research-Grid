@@ -84,6 +84,8 @@ Pull requests that omit pre-push change documentation must be returned for revis
   - `feature/frontend` (Member 4 — Jyothi Prakash)
   - `feature/backend` (Member 5 — Charan)
 - **Explicit branch switching & upstream merges:** When a member works with an AI assistant after cloning the repo, the assistant must explicitly switch to that member's assigned feature branch and merge required upstream branches (`main` and any unmerged prerequisite branch listed in `TEAM.md` Section 2) into it—always announcing every switch/merge, never discarding uncommitted changes, and stopping immediately if merge conflicts occur.
+- **Milestone-based merges (no big-bang end-of-project merges):** Merge small, reviewed milestones into `main` (starting with `ORCH-01` once approved) rather than holding all 5 branches until the end of the project. After each milestone lands on `main`, team members sync with `git merge origin/main` into their feature branch.
+- **Recommended merge order when integrating dependent milestones:** (1) `feature/orchestration` (`ORCH-01`, `ORCH-02`, agents) → (2) `feature/statistics` & `feature/literature-report` (parallel) → (3) `feature/orchestration` (`ORCH-06` compiled LangGraph) → (4) `feature/backend` (FastAPI, SQLite, SSE) → (5) `feature/frontend` (live wiring).
 - Keep commits focused and descriptive (e.g., `feat(statistics): add OLS regression with HC3 option`).
 - Run relevant tests locally before opening a PR.
 - Synchronize feature branches with `main` cleanly; avoid force-pushing shared branches without approval.

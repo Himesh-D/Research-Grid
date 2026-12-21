@@ -20,6 +20,37 @@
 
 ## Entries
 
+### [feature/orchestration] — `ORCH-02` — Unified `LLMProvider` Abstraction & 4 Adapters
+- **Author:** Member 1 (Himesh)
+- **Files Created / Modified:**
+  - Created: `backend/app/services/__init__.py`
+  - Created: `backend/app/services/llm/__init__.py`
+  - Created: `backend/app/services/llm/base.py` (`LLMProvider`, `LLMConfig`, `StructuredLLMResult`, `BaseHTTPJSONProvider`, `default_http_post`, `extract_json_object`, `build_schema_instruction`, explicit exception hierarchy)
+  - Created: `backend/app/services/llm/providers.py` (`GroqProvider`, `OpenAIProvider`, `AnthropicProvider`, `OllamaProvider`)
+  - Created: `backend/app/services/llm/factory.py` (`FailoverLLMProvider`, `create_provider`, `create_llm_client`, `get_configured_providers_summary`)
+  - Created: `backend/tests/test_llm.py` (10 mocked unit tests covering all 4 adapters, retries, schema errors, failover, env config, and secret-free health summary)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the provider-independent `LLMProvider` layer matching `architecture.md` Section 8 and `.env.example` variable names. Uses stdlib `urllib.request` behind an injectable `http_post` transport so zero extra SDKs are needed for core structured-output calls and unit testing is fully deterministic. Enforces non-streaming JSON calls, strict Pydantic validation, bounded exponential-backoff retries on HTTP `429`/`5xx`/timeout/schema errors, ordered failover (`LLM_FAILOVER_ORDER`), and explicit failures with zero fabricated responses or hardcoded keys/model IDs.
+- **Contracts / Env / Dependency Changes:** Reads existing `.env.example` variables (`LLM_PROVIDER`, `LLM_FAILOVER_ORDER`, `GROQ_*`, `OPENAI_*`, `ANTHROPIC_*`, `OLLAMA_*`, `LLM_*`). No new packages or env vars added.
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (19/19 tests passed in 0.027s — 10 LLM + 9 schema tests)
+  - Live provider API calls (Groq / OpenAI / Anthropic / Ollama) → `NOT_RUN` (no authorized API keys or local Ollama model configured in this session)
+- **Known Limitations / Follow-ups:**
+  - `ORCH-02` is marked `IN_REVIEW` pending review from Member 5 (Charan).
+  - Live smoke checks for Groq and Ollama should be run once `.env` keys/models are configured locally.
+- **What to Expect Next (for reviewers & dependent members):**
+  1. Member 5 (Charan) reviews `backend/app/services/llm/` (and can reuse `get_configured_providers_summary()` inside `/api/v1/health`).
+  2. Himesh proceeds to **`ORCH-03`** (`research_lead`), **`ORCH-04`** (`hypothesis`), and **`ORCH-05`** (`critic`).
+
+### [feature/orchestration] — Docs Policy — Enforce Milestone-Based Merges to `main`
+- **Author:** Member 1 (Himesh)
+- **Files Modified:** `rules.md`, `TEAM.md`, `docs/changelog.md`
+- **What Changed & Why:** Codified the milestone-based PR merge policy (avoid big-bang end-of-project merges, sync from `origin/main` after each milestone merge, and follow the canonical dependency merge order) to reduce merge conflicts and catch contract mismatches early.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:** Documentation-only update (`NOT_RUN — no code changed`).
+- **Known Limitations / Follow-ups:** None.
+- **What to Expect Next (for reviewers & dependent members):** Review `ORCH-01` and merge it into `main` as the first milestone; then sync feature branches from `origin/main`.
+
 ### [feature/orchestration] — `ORCH-01` — Canonical Pydantic v2 Schemas & Unit Tests
 - **Author:** Member 1 (Himesh)
 - **Files Created / Modified:**

@@ -35,6 +35,7 @@ Some branches depend on work built in other branches. **Always sync from `main` 
 2. **Do not duplicate the roster:** Update names/roles here (`TEAM.md`) first; reference `TEAM.md` from other docs.
 3. **Never auto-resolve conflicts silently:** If a `git merge` produces conflicts, stop immediately, show the conflicting files, and ask the user how to proceed.
 4. **Never force-push or push directly to `main`.**
+5. **Merge per milestone, not all at the end:** Open reviewed PRs into `main` at each milestone (starting with `ORCH-01`). After a milestone is merged, sync your feature branch from `origin/main` so dependent work stays aligned and shared doc conflicts stay minimal. Recommended dependent merge order: `feature/orchestration` (`ORCH-01`/`ORCH-02`) → `feature/statistics` & `feature/literature-report` → `feature/orchestration` (`ORCH-06`) → `feature/backend` → `feature/frontend`.
 
 ---
 
