@@ -35,21 +35,21 @@
 | **Member 5** | **Charan** | `feature/backend` | — | FastAPI, SQLite, local storage, SSE stream, Docker |
 
 ## 4. Current Phase & Verified Status
-- **Active Phase:** **Phase 1 — Project Foundation and Documentation**
+- **Active Phase:** **Phase 2 — Core Infrastructure** (Phase 1 baseline pushed; `FOUNDATION-04` build check still pending doc closure)
 - **Completed:**
-  - Workspace inspected (`deep-research-report.md` and minimal `package-lock.json` found; not a Git repo yet).
-  - Six core documentation files created (`PRD.md`, `architecture.md`, `design.md`, `rules.md`, `phases.md`, `context.md`).
-  - Repository foundation created (`README.md`, `AGENTS.md`, `.env.example`, `.gitignore`, `backend/README.md`, `docs/changelog.md`).
-  - Frontend code scaffolded in `frontend/` (6 routes, AppShell, React Flow 7-agent graph, local CSV preview, synthetic dataset config UI, Settings overview). ESLint passed cleanly.
-- **Blocked / Pending Verification:**
-  - `FOUNDATION-04` validation (`typecheck` and `build`) is blocked by an incomplete/corrupted `frontend/node_modules/next` installation (temp `.next-*` files in `.bin/` and missing `.d.ts` files). Requires a clean reinstall (`Remove-Item` + `npm install`) in `frontend/`, then re-running `typecheck` and `build`.
-  - `FOUNDATION-05` (manual Git init, commit, push to `main`, and 5 feature branches) pending Member 1 review.
-- **Not Started:** All backend services, SQLite DB, FastAPI endpoints, SSE streaming, LangGraph graph, live LLM adapters, Docker container, and all 7 agents (Phases 2–7).
-- **Git State:** Not initialized as a Git repository. No commits, branches, remotes, or pushes performed.
+  - Workspace inspected, 6 core docs created, repo foundation created, and `TEAM.md` onboarding protocol established.
+  - Frontend code scaffolded in `frontend/` (6 routes, AppShell, React Flow 7-agent graph, local CSV preview, synthetic dataset config UI, Settings overview). Both `typecheck` and `lint` verified `PASS`.
+  - Git repository initialized on `main` (`649ea9d Initial Commit`) with all 5 feature branches created and pushed to `origin`.
+- **In Review:**
+  - `ORCH-01` (`backend/app/schemas/` — canonical Pydantic v2 schemas + 9 passing `unittest` tests) implemented on `feature/orchestration`; awaiting review from Members 2, 3, and 5.
+- **Pending Verification / Not Started:**
+  - `FOUNDATION-04` production `npm --prefix frontend run build` check not yet re-run since `node_modules` recovered.
+  - Remaining Phase 2–7 modules (`LLMProvider`, FastAPI routes, SQLite DB, SSE streaming, LangGraph workflow, Docker container, and all 7 agents).
+- **Git State:** Initialized on `main` + 5 team feature branches (`feature/orchestration`, `feature/statistics`, `feature/literature-report`, `feature/frontend`, `feature/backend`). Active local branch: `feature/orchestration`.
 
 ## 5. Known Limitations (Current)
 - Frontend operates in **Foundation Mode** with truthful empty states—no live backend connection or research execution.
-- Python executable in the current environment reported an access error during inspection; Phase 2 backend setup should confirm Python 3.11+ venv availability.
+- `WindowsApps\python.exe` stub fails to execute, but real Python **3.14.6** (`pydantic 2.13.5`) is installed at `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe` along with `uv 0.11.32`. `pytest` is not installed yet.
 - Existing `deep-research-report.md` contains raw export citation markers; kept untouched as historical planning reference.
 
 ## 6. Unresolved Questions

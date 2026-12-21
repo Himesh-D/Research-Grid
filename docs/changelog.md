@@ -20,6 +20,32 @@
 
 ## Entries
 
+### [feature/orchestration] — `ORCH-01` — Canonical Pydantic v2 Schemas & Unit Tests
+- **Author:** Member 1 (Himesh)
+- **Files Created / Modified:**
+  - Created: `backend/app/__init__.py`
+  - Created: `backend/app/schemas/__init__.py`
+  - Created: `backend/app/schemas/base.py` (`CanonicalModel`, `sanitize_json_numbers`, `utc_now_iso`, `new_uuid`)
+  - Created: `backend/app/schemas/enums.py` (`AgentId`, `AgentStatus`, `SessionStatus`, `CriticDecision`, `DatasetSourceType`, `EventType`, `SeverityLevel`, `StatisticalMethodId`, `SyntheticPreset`, `NoiseLevel`)
+  - Created: `backend/app/schemas/envelopes.py` (`ErrorDetail`, `ErrorEnvelope`, `ErrorRecord`, `WarningRecord`, `ExecutionEvent`, `LLMMetadata`, `ReproducibilityMeta`)
+  - Created: `backend/app/schemas/artifacts.py` (`ResearchPlan`, `ColumnProfile`, `DatasetProfile`, `PreprocessingStep`, `SyntheticDatasetConfig`, `ChartSeries`, `DataResult`, `CitationRecord`, `PaperRecord`, `LiteratureSummary`, `LiteratureResult`, `AnalysisPlan`, `HypothesisSpec`, `ConfidenceInterval`, `AssumptionCheck`, `StatisticalTestResult`, `RegressionMetrics`, `ExperimentResult`, `CriticIssue`, `CriticReview`, `ReportSection`, `ReportArtifact`)
+  - Created: `backend/app/schemas/state.py` (`ResearchState`, `create_initial_state`, `default_agent_statuses`)
+  - Created: `backend/tests/test_schemas.py` (9 unit tests)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the frozen canonical shared Pydantic v2 contract package (`ORCH-01`) matching `architecture.md` Sections 4–6, 9, 11, and 12, and aligned with `frontend/src/types/research.ts`. All models inherit from `CanonicalModel` (`extra="forbid"`, `validate_assignment=True`, recursive `NaN`/`Inf`/`-Inf` → `None` sanitization, `ser_json_inf_nan="null"`). Added strict `SRC_###` citation regex validation and statistical bounds validation.
+- **Contracts / Env / Dependency Changes:** Introduces the canonical `backend/app/schemas/` package using existing Pydantic `2.13.5` (no new packages installed). No env var changes.
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (9/9 tests passed in 0.003s)
+  - `pytest` → `NOT_RUN` (`pytest` not installed yet in global Python 3.14.6; tests are pytest-compatible and verified with stdlib `unittest`)
+- **Known Limitations / Follow-ups:**
+  - `ORCH-01` is marked `IN_REVIEW` pending review from Members 2 (Chandu), 3 (Abhinav), and 5 (Charan).
+  - `backend/app/graph/` LangGraph reducer annotations (parallel append/merge reducers) will be implemented in `ORCH-06`.
+  - `git fetch origin` inside the sandbox hit a `.git/FETCH_HEAD` permission error; sync with `origin/main` manually if needed before pushing.
+- **What to Expect Next (for reviewers & dependent members):**
+  1. Members 2, 3, and 5 review `backend/app/schemas/` and approve `ORCH-01` (or flag any missing field before freezing).
+  2. Himesh pushes `feature/orchestration` and proceeds to **`ORCH-02`** (`LLMProvider` abstraction + Groq/OpenAI/Anthropic/Ollama adapters).
+  3. Once `ORCH-01` is reviewed/merged (or pulled from `feature/orchestration`), Chandu (`STAT-01`–`03`), Abhinav (`LIT-01`–`02`), and Charan (`DB-01`–`02`, `API-01`) can start parallel Phase 2 work.
+
 ### [Phase 1 Baseline Update] — `FOUNDATION-02` / `FOUNDATION-04` — Set Application Name to Research Grid
 - **Author:** Member 1 (Himesh)
 - **Files Modified:** `PRD.md`, `architecture.md`, `design.md`, `context.md`, `README.md`, `frontend/src/app/layout.tsx`, `frontend/src/app/page.tsx`, `frontend/src/components/layout/AppShell.tsx`, `docs/changelog.md`
