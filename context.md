@@ -1,0 +1,76 @@
+# Project Context — Quick Reference for Future Sessions
+
+> Read this file and [rules.md](rules.md) at the start of every development or AI coding session. Keep this document concise and factual.
+
+## 1. Project Identity
+- **Title:** AI-Powered Scientific Research Automation and Multi-Agent Collaboration Platform
+- **Application Name:** Research Grid
+- **Program:** NASSCOM Generative AI Global Certification (5-member team)
+- **Official Objectives (5):**
+  1. Understand Agentic AI Architecture
+  2. Develop Scientific Data Processing Capabilities
+  3. Design and Implement Collaborative AI Agents
+  4. Evaluate Research Findings and Statistical Results
+  5. Develop and Deploy an Integrated Research Platform
+
+## 2. Core Approved Decisions
+- **7 Specialized Agents** orchestrated via **LangGraph** with typed `ResearchState`, parallel `literature` + `data` execution, conditional Critic routing, and `max_revisions = 2`.
+- **Three-tier stack:** Next.js + React + TypeScript + Tailwind + React Flow (`@xyflow/react`) | FastAPI + Python + LangGraph | SQLite + session-isolated local file storage.
+- **No hosted DBs** (no Supabase, PostgreSQL, or Firebase in current scope); keep repository interfaces modular for future portability.
+- **LLM Abstraction:** Groq (preferred initial candidate), OpenAI, Anthropic, and offline fallback (Ollama). No hardcoded keys.
+- **Scientific Integrity:** Allowlisted Python statistical registry (`pandas`, `NumPy`, `SciPy`, `statsmodels`) only—zero arbitrary LLM code execution. Immutable `[SRC_###]` citation registry—zero fabricated references or numbers.
+- **Validation Cases (3):** Education (UCI Student Performance), Environmental Science (UCI Air Quality), Food Science (UCI Wine Quality) + synthetic ground-truth fixtures.
+- **No calendar schedules / deadlines / estimated hours** in project planning.
+- **Mandatory Pre-Push Rule:** Every member must document changes in `docs/changelog.md` (and update `phases.md`/`context.md` if affected) **before** pushing to GitHub.
+
+## 3. Team Ownership Summary
+> Single source of truth for names, roles, branches, and cross-branch merge dependencies: [TEAM.md](TEAM.md). *(Names are kept in docs only—not changed in `frontend/` UI.)*
+
+| Member | Name | Branch | Owned Agents | Primary Focus |
+|---|---|---|---|---|
+| **Member 1** *(Lead)* | **Himesh** | `feature/orchestration` | `research_lead`, `hypothesis`, `critic` | LangGraph, shared schemas, LLM abstraction, PR review |
+| **Member 2** | **Chandu** | `feature/statistics` | `data`, `experiment` | CSV prep, synthetic generator, statistical method registry |
+| **Member 3** | **Abhinav** | `feature/literature-report` | `literature`, `report` | OpenAlex/Crossref retrieval, citation registry, 16-section Markdown report |
+| **Member 4** | **Jyothi Prakash** | `feature/frontend` | — | Next.js UI, React Flow, Recharts, SSE client, a11y |
+| **Member 5** | **Charan** | `feature/backend` | — | FastAPI, SQLite, local storage, SSE stream, Docker |
+
+## 4. Current Phase & Verified Status
+- **Active Phase:** **Phase 1 — Project Foundation and Documentation**
+- **Completed:**
+  - Workspace inspected (`deep-research-report.md` and minimal `package-lock.json` found; not a Git repo yet).
+  - Six core documentation files created (`PRD.md`, `architecture.md`, `design.md`, `rules.md`, `phases.md`, `context.md`).
+  - Repository foundation created (`README.md`, `AGENTS.md`, `.env.example`, `.gitignore`, `backend/README.md`, `docs/changelog.md`).
+  - Frontend code scaffolded in `frontend/` (6 routes, AppShell, React Flow 7-agent graph, local CSV preview, synthetic dataset config UI, Settings overview). ESLint passed cleanly.
+- **Blocked / Pending Verification:**
+  - `FOUNDATION-04` validation (`typecheck` and `build`) is blocked by an incomplete/corrupted `frontend/node_modules/next` installation (temp `.next-*` files in `.bin/` and missing `.d.ts` files). Requires a clean reinstall (`Remove-Item` + `npm install`) in `frontend/`, then re-running `typecheck` and `build`.
+  - `FOUNDATION-05` (manual Git init, commit, push to `main`, and 5 feature branches) pending Member 1 review.
+- **Not Started:** All backend services, SQLite DB, FastAPI endpoints, SSE streaming, LangGraph graph, live LLM adapters, Docker container, and all 7 agents (Phases 2–7).
+- **Git State:** Not initialized as a Git repository. No commits, branches, remotes, or pushes performed.
+
+## 5. Known Limitations (Current)
+- Frontend operates in **Foundation Mode** with truthful empty states—no live backend connection or research execution.
+- Python executable in the current environment reported an access error during inspection; Phase 2 backend setup should confirm Python 3.11+ venv availability.
+- Existing `deep-research-report.md` contains raw export citation markers; kept untouched as historical planning reference.
+
+## 6. Unresolved Questions
+1. Do GCP and Vertex AI require live implementation or are they targeted learning skills only?
+2. Which exact Groq model ID is best suited for structured Pydantic output?
+3. Are OpenAI and Anthropic credentials/credits available for live adapter testing?
+4. Which Ollama local model fits the team's hardware?
+5. Confirm OpenAlex + Crossref as primary literature pair within free usage limits.
+6. Verify schemas, sentinel codes, licenses, and attribution for the 3 UCI datasets.
+7. SQLAlchemy vs. lightweight `sqlite3` repositories (Member 5 decision before Phase 2).
+8. Confirm any role adjustments across `TEAM.md` members if needed.
+9. Confirm whether certification evaluation expects additional deliverables.
+
+## 7. Key File References
+- [TEAM.md](TEAM.md) — Single source of truth for member names, branches, merge dependencies & AI auto-onboarding protocol
+- [PRD.md](PRD.md) — Official statement, requirements, traceability matrix
+- [architecture.md](architecture.md) — `ResearchState`, agent/API/SSE/DB contracts, Mermaid diagrams
+- [design.md](design.md) — UI tokens, routes, React Flow spec, empty-state standards
+- [rules.md](rules.md) — Mandatory engineering, security, scientific integrity & pre-push rules
+- [phases.md](phases.md) — 7 phases, task IDs, owners, reviewers, dependencies
+- [docs/changelog.md](docs/changelog.md) — Pre-push change documentation log
+
+## 8. Updating This File
+Update `context.md` whenever: a phase status changes, an unresolved question is decided, a shared contract changes, or a notable limitation/blocker is added or resolved. Never mark unverified work as completed.
