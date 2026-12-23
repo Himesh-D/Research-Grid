@@ -20,6 +20,21 @@
 
 ## Entries
 
+### [feature/statistics] — `STAT-01`–`STAT-05` — Data Prep, Synthetic Generator, Statistical Registry & Data/Experiment Agents
+- **Author:** Implemented by Member 1 (Himesh, Project Owner) for Member 2 (Chandu) review
+- **Files Created / Modified:**
+  - Created: `backend/app/services/statistics/{__init__,data_prep,synthetic,registry}.py`
+  - Created: `backend/app/agents/{data,experiment}.py`
+  - Created: `backend/tests/test_statistics.py` (6 numerical/integration tests)
+  - Modified: `phases.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented deterministic CSV validation/profiling/cleaning (`STAT-01`, preserves raw CSV, replaces sentinel codes like `-200`, flags duplicates/constant columns/IQR outliers), seeded synthetic generator (`STAT-02`, always labeled `SYNTHETIC`), allowlisted 10-method statistical registry (`STAT-03`, zero `exec`/`eval`, SciPy/statsmodels/pandas/NumPy with HC3/VIF/effect sizes/CIs/assumptions), Data Agent (`STAT-04`), and Experiment Agent (`STAT-05`, full reproducibility metadata).
+- **Contracts / Env / Dependency Changes:** Uses already-installed `pandas 3.0.3`, `numpy 2.5.4`, `scipy 1.18.0`, `statsmodels 0.15.0`.
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (40/40 tests passed in 0.318s — including `1e-6` numerical reference checks against SciPy)
+- **Known Limitations / Follow-ups:**
+  - `STAT-01`–`05` marked `IN_REVIEW` pending team review.
+- **What to Expect Next:** Switch to `feature/literature-report` for `LIT-01`–`03` and `REPORT-01`–`02`, then merge all branches cleanly into `main` and prune merged feature branches.
+
 ### [feature/orchestration] — `ORCH-05` — Critic Agent (`critic`) & Planted-Error Tests
 - **Author:** Member 1 (Himesh)
 - **Files Created / Modified:**
