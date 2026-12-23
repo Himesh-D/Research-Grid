@@ -8,12 +8,7 @@ interface CardProps {
 
 export function Card({ children, className }: CardProps) {
   return (
-    <div
-      className={cn(
-        "rounded-xl border border-slate-200 bg-white p-5",
-        className
-      )}
-    >
+    <div className={cn("rg-surface-card rounded-2xl p-5", className)}>
       {children}
     </div>
   );
@@ -31,9 +26,13 @@ export function CardHeader({
   return (
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
+        <h2 className="text-[15px] font-semibold tracking-tight text-[var(--rg-text-primary)]">
+          {title}
+        </h2>
         {description ? (
-          <p className="mt-1 text-sm text-slate-500">{description}</p>
+          <p className="mt-1 text-sm text-[var(--rg-text-secondary)]">
+            {description}
+          </p>
         ) : null}
       </div>
       {action ? <div>{action}</div> : null}
