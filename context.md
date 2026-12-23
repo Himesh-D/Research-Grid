@@ -42,7 +42,10 @@
   - Git repository initialized on `main` (`649ea9d Initial Commit`) with all 5 feature branches created and pushed to `origin`.
 - **In Review:**
   - `ORCH-01` (`backend/app/schemas/` — canonical Pydantic v2 schemas + 9 passing tests) pushed on `feature/orchestration`; awaiting review from Members 2, 3, and 5.
-  - `ORCH-02` (`backend/app/services/llm/` — `LLMProvider` abstraction + Groq, OpenAI, Anthropic, Ollama adapters, failover, 10 passing mocked tests) implemented on `feature/orchestration`; awaiting review from Member 5.
+  - `ORCH-02` (`backend/app/services/llm/` — `LLMProvider` abstraction + Groq, OpenAI, Anthropic, Ollama adapters, failover, 10 passing mocked tests) pushed on `feature/orchestration`; awaiting review from Member 5.
+  - `ORCH-03` (`backend/app/agents/research_lead.py` — Research Lead agent + 5 passing unit tests) implemented on `feature/orchestration`; awaiting review from Member 2.
+  - `ORCH-04` (`backend/app/agents/hypothesis.py` — Hypothesis agent + 4 passing unit tests) implemented on `feature/orchestration`; awaiting review from Member 2.
+  - `ORCH-05` (`backend/app/agents/critic.py` — Critic agent with deterministic rule checks + 6 passing planted-error tests) implemented on `feature/orchestration`; awaiting review from Member 3.
 - **Pending Verification / Not Started:**
   - `FOUNDATION-04` production `npm --prefix frontend run build` check not yet re-run since `node_modules` recovered.
   - Remaining Phase 2–7 modules (`LLMProvider`, FastAPI routes, SQLite DB, SSE streaming, LangGraph workflow, Docker container, and all 7 agents).

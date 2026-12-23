@@ -20,6 +20,58 @@
 
 ## Entries
 
+### [feature/orchestration] — `ORCH-05` — Critic Agent (`critic`) & Planted-Error Tests
+- **Author:** Member 1 (Himesh)
+- **Files Created / Modified:**
+  - Created: `backend/app/agents/critic.py` (`run_critic`, `run_deterministic_checks`, `build_critic_user_prompt`, `SYSTEM_PROMPT`)
+  - Created: `backend/tests/test_critic.py` (6 tests covering clean approval, planted fake DOI, planted mismatched p-value, planted causal overclaim, untestable hypothesis override, and LLM failure)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the `critic` agent node (`ORCH-05`) per `architecture.md` Section 5 and `rules.md` Sections 1 & 11. Pairs deterministic scientific-integrity rule checks (`MALFORMED_DOI`, `UNVERIFIED_DOI`, `UNVERIFIED_CITATION_ID`, `P_VALUE_DECISION_MISMATCH`, `MISSING_EXPERIMENT_RESULTS`, `MISSING_ASSUMPTION_CHECKS`, `CAUSAL_OVERCLAIM`, `UNTESTABLE_HYPOTHESIS`, `UNSUPPORTED_RESEARCH_PLAN`) with structured LLM review. Prevents the LLM from overriding blocking deterministic errors with `APPROVED`, preserves immutable `critic_feedback` history, and fails cleanly with `CriticDecision.FAILED` on `LLMError`.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (34/34 tests passed in 0.030s — 6 critic + 4 hypothesis + 5 research_lead + 10 LLM + 9 schema tests)
+- **Known Limitations / Follow-ups:**
+  - `ORCH-05` is marked `IN_REVIEW` pending review from Member 3 (Abhinav).
+  - `ORCH-06` (full LangGraph assembly) is waiting on `STAT-04–05` (Chandu) and `LIT-03` / `REPORT-02` (Abhinav).
+- **What to Expect Next (for reviewers & dependent members):**
+  1. Reviewers review `ORCH-03`/`ORCH-04` (Member 2 — Chandu) and `ORCH-05` (Member 3 — Abhinav).
+  2. Himesh is now ready to commit & push `ORCH-03`, `ORCH-04`, and `ORCH-05` to `origin/feature/orchestration`.
+
+### [feature/orchestration] — `ORCH-04` — Hypothesis Agent (`hypothesis`) & Unit Tests
+- **Author:** Member 1 (Himesh)
+- **Files Created / Modified:**
+  - Created: `backend/app/agents/hypothesis.py` (`run_hypothesis`, `build_hypothesis_user_prompt`, `SYSTEM_PROMPT`)
+  - Created: `backend/tests/test_hypothesis.py` (4 unit tests covering testable hypothesis, unknown-variable & unverified-citation guardrails, revision history with Critic feedback, and LLM failure)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the `hypothesis` agent node (`ORCH-04`) per `architecture.md` Section 5. Appends immutable `HypothesisSpec` revisions to `state.hypotheses`, syncs `revision_number`, replaces `state.statistical_analysis_plan`, wraps all untrusted inputs in explicit delimiters, flags unknown dataset variables (marking `is_testable=False`), strips unverified `supporting_source_ids` not present in `verified_citations`, and fails cleanly on `LLMError` without fabricating hypotheses.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (28/28 tests passed in 0.027s — 4 hypothesis + 5 research_lead + 10 LLM + 9 schema tests)
+- **Known Limitations / Follow-ups:**
+  - `ORCH-04` is marked `IN_REVIEW` pending review from Member 2 (Chandu).
+- **What to Expect Next (for reviewers & dependent members):**
+  1. Member 2 (Chandu) reviews `backend/app/agents/hypothesis.py`.
+  2. Himesh proceeds to **`ORCH-05`** (`critic` agent with deterministic rule checks).
+
+### [feature/orchestration] — `ORCH-03` — Research Lead Agent (`research_lead`) & Unit Tests
+- **Author:** Member 1 (Himesh)
+- **Files Created / Modified:**
+  - Created: `backend/app/agents/__init__.py`
+  - Created: `backend/app/agents/research_lead.py` (`run_research_lead`, `build_research_lead_user_prompt`, `SYSTEM_PROMPT`)
+  - Created: `backend/tests/test_research_lead.py` (5 unit tests covering valid, ambiguous/unsupported, trivially short, LLM failure, and missing-profile prompt cases)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the `research_lead` agent node (`ORCH-03`) per `architecture.md` Section 5. Wraps untrusted user inputs and bounded dataset metadata in explicit XML-style delimiters (prompt-injection defense per `rules.md` Section 8), never invents dataset variables, deterministically flags trivially short/non-alpha questions without spending an LLM call, records `LLMMetadata` and lifecycle events, and fails cleanly with `ErrorRecord` on `LLMError` without fabricating a `ResearchPlan`. Never mutates caller state in place.
+- **Contracts / Env / Dependency Changes:** None (uses existing `ResearchState`, `ResearchPlan`, and `LLMProvider`).
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (24/24 tests passed in 0.069s — 5 research_lead + 10 LLM + 9 schema tests)
+  - Prior live LLM smoke checks recorded truthfully: `groq` → `FAIL` (`LLMConfigurationError` — `GROQ_MODEL` empty in `.env`); `ollama` (`llama3.2:1b`) → connected, `FAIL` (`LLMSchemaValidationError` — small model echoed JSON Schema keys, correctly rejected by Pydantic `extra="forbid"`).
+- **Known Limitations / Follow-ups:**
+  - `ORCH-03` is marked `IN_REVIEW` pending review from Member 2 (Chandu).
+  - Consider updating `OllamaProvider` to use native JSON Schema `format` before live local-model testing.
+- **What to Expect Next (for reviewers & dependent members):**
+  1. Member 2 (Chandu) reviews `backend/app/agents/research_lead.py`.
+  2. Himesh proceeds to **`ORCH-04`** (`hypothesis` agent) and **`ORCH-05`** (`critic` agent).
+
 ### [feature/orchestration] — `ORCH-02` — Unified `LLMProvider` Abstraction & 4 Adapters
 - **Author:** Member 1 (Himesh)
 - **Files Created / Modified:**
