@@ -41,11 +41,12 @@
   - Frontend code scaffolded in `frontend/` (6 routes, AppShell, React Flow 7-agent graph, local CSV preview, synthetic dataset config UI, Settings overview). Both `typecheck` and `lint` verified `PASS`.
   - Git repository initialized on `main` (`649ea9d Initial Commit`) with all 5 feature branches created and pushed to `origin`.
 - **In Review:**
-  - `ORCH-01` (`backend/app/schemas/` — canonical Pydantic v2 schemas + 9 passing tests) pushed on `feature/orchestration`; awaiting review from Members 2, 3, and 5.
-  - `ORCH-02` (`backend/app/services/llm/` — `LLMProvider` abstraction + Groq, OpenAI, Anthropic, Ollama adapters, failover, 10 passing mocked tests) pushed on `feature/orchestration`; awaiting review from Member 5.
-  - `ORCH-03` (`backend/app/agents/research_lead.py` — Research Lead agent + 5 passing unit tests) implemented on `feature/orchestration`; awaiting review from Member 2.
-  - `ORCH-04` (`backend/app/agents/hypothesis.py` — Hypothesis agent + 4 passing unit tests) implemented on `feature/orchestration`; awaiting review from Member 2.
-  - `ORCH-05` (`backend/app/agents/critic.py` — Critic agent with deterministic rule checks + 6 passing planted-error tests) implemented on `feature/orchestration`; awaiting review from Member 3.
+  - `ORCH-01` (`backend/app/schemas/` — canonical Pydantic v2 schemas + 9 passing tests)
+  - `ORCH-02` (`backend/app/services/llm/` — `LLMProvider` abstraction + 4 adapters + 10 passing mocked tests)
+  - `ORCH-03`–`05` (`backend/app/agents/{research_lead,hypothesis,critic}.py` + 15 passing tests)
+  - `STAT-01`–`05` (`backend/app/services/statistics/` + `backend/app/agents/{data,experiment}.py` + 6 passing numerical tests)
+  - `LIT-01`–`03`, `REPORT-01`–`02` (`backend/app/services/{literature,reports}/` + `backend/app/agents/{literature,report}.py` + 4 passing tests)
+  - Total verified backend tests: **44/44 PASS**.
 - **Pending Verification / Not Started:**
   - `FOUNDATION-04` production `npm --prefix frontend run build` check not yet re-run since `node_modules` recovered.
   - Remaining Phase 2–7 modules (`LLMProvider`, FastAPI routes, SQLite DB, SSE streaming, LangGraph workflow, Docker container, and all 7 agents).

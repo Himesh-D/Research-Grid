@@ -20,6 +20,23 @@
 
 ## Entries
 
+### [feature/literature-report] — `LIT-01`–`LIT-03`, `REPORT-01`–`REPORT-02` — Literature Client, Citation Registry, 16-Section Renderer & Agents
+- **Author:** Implemented by Member 1 (Himesh, Project Owner) for Member 3 (Abhinav) review
+- **Files Created / Modified:**
+  - Created: `backend/app/services/literature/{__init__,client,citations}.py`
+  - Created: `backend/app/services/reports/{__init__,renderer}.py`
+  - Created: `backend/app/agents/{literature,report}.py`
+  - Created: `backend/tests/test_literature_report.py` (4 tests)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented OpenAlex + Crossref DOI verification client (`LIT-01`), immutable `[SRC_###]` registry & validator (`LIT-02`), Literature Agent with graceful `literature_unavailable` outage degradation (`LIT-03`), 16-section Markdown report renderer with strict citation validation & `"not computed"` placeholders (`REPORT-01`), and Report Agent handling both `APPROVED` and `COMPLETED_WITH_LIMITATIONS` outcomes (`REPORT-02`).
+- **Contracts / Env / Dependency Changes:** Uses already-installed `httpx 0.28.1` and existing `.env.example` keys (`OPENALEX_EMAIL`, `CROSSREF_MAILTO`).
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (44/44 tests passed in 0.197s)
+  - Live OpenAlex / Crossref network calls → `NOT_RUN` (tested via mocked HTTP)
+- **Known Limitations / Follow-ups:**
+  - `LIT-01`–`03` and `REPORT-01`–`02` marked `IN_REVIEW` pending team review.
+- **What to Expect Next:** Merge all branches cleanly into `main`, safely delete merged feature branches, and continue on `main` (starting with `ORCH-06` LangGraph workflow assembly).
+
 ### [feature/statistics] — `STAT-01`–`STAT-05` — Data Prep, Synthetic Generator, Statistical Registry & Data/Experiment Agents
 - **Author:** Implemented by Member 1 (Himesh, Project Owner) for Member 2 (Chandu) review
 - **Files Created / Modified:**
