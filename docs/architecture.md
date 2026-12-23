@@ -1,10 +1,10 @@
 # Technical Architecture and Integration Contracts
 
 **Project:** AI-Powered Scientific Research Automation and Multi-Agent Collaboration Platform
-**Status:** Phase 1 — Design Baseline (Intended Target Architecture vs. Current Initial State)
+**Status:** Phases 1–4 Implemented (Backend Core, All 7 Agents, Orchestrator, SQLite, Storage & Basic Frontend UI)
 **Source of Truth:** This document defines the canonical three-tier architecture, repository layout, `ResearchState`, agent I/O contracts, LLM provider abstraction, SQLite schema, REST API endpoints, SSE event contracts, and Docker deployment design. Tracked Backend/Frontend task status lives in [phases.md](phases.md).
 
-> **Important Distinction:** Only the **Phase 1 basic frontend UI foundation** and documentation are implemented right now. All backend modules, FastAPI endpoints, LangGraph orchestration, SQLite tables, live SSE streaming, and agent implementations documented below are **planned target contracts** for Phases 2–5.
+> **Important Distinction:** Core backend services, all 7 specialized agents, the multi-agent orchestrator (`ORCH-06`), SQLite persistence (`DB-01`), session-isolated local file storage (`DB-02`), and the basic frontend UI foundation are **implemented on `main`**. FastAPI HTTP/SSE endpoints (`API-01`–`03`, `SSE-01`), live frontend wiring (`UI-01`–`05`), and Docker (`DEPLOY-01`) remain **planned target contracts**.
 
 ---
 
@@ -99,10 +99,11 @@ flowchart TB
 | `@xyflow/react` | React Flow v12 interactive agent graph | Installed (Phase 1) |
 | Recharts | Statistical visualization charts | Planned (Phase 5) |
 | shadcn/ui patterns | Reusable accessible UI primitives | Optional/lightweight primitives in Phase 1 |
-| Pydantic v2 | Shared backend schemas & structured LLM outputs | Planned (Phase 2) |
-| Uvicorn | ASGI server for FastAPI | Planned (Phase 2) |
-| SQLAlchemy or lightweight `sqlite3` repo | Modular persistence layer | [UNRESOLVED] — decision pending Phase 2 |
-| Pytest | Backend, agent, numerical, and API testing | Planned (Phase 2) |
+| Pydantic v2 | Shared backend schemas & structured LLM outputs | Installed (`backend/.venv`, `backend/requirements.txt`) |
+| Uvicorn | ASGI server for FastAPI | Installed (`backend/.venv`) |
+| Lightweight `sqlite3` repositories | Modular persistence layer (9 tables, WAL mode, FK ON) | Implemented (`DB-01`, stdlib `sqlite3`) |
+| Orchestrator (`ThreadPoolExecutor`) | Parallel `literature` + `data`, barrier sync, bounded Critic loop | Implemented (`ORCH-06`, stdlib; swappable with LangGraph later) |
+| Pytest / `unittest` | Backend, agent, numerical, and API testing | Installed (`backend/.venv`) |
 | Ollama | Local offline LLM inference fallback | Planned (Phase 2, hardware-dependent) |
 | OpenAlex + Crossref | Free scholarly retrieval + DOI verification | Provisional primary choice [UNRESOLVED] |
 | Docker Compose | Local multi-volume orchestration convenience | Planned (Phase 7) |
@@ -131,22 +132,24 @@ AI Research Automation/
 │   │   ├── lib/              # Agent definitions, helpers, formatting
 │   │   └── types/            # Shared TypeScript contracts
 │   └── tests/                # Frontend smoke/unit tests
-├── backend/                  # PLANNED (only README.md in Phase 1)
+├── backend/                  # IMPLEMENTED: schemas, LLM, stats, literature, reports, 7 agents, graph, DB, storage
+│   ├── .venv/                # Project-local Python virtual environment (gitignored)
+│   ├── requirements.txt      # Pinned backend dependency ranges
+│   ├── tests/                # Unit, numerical, planted-error, graph & DB/storage tests
 │   └── app/
-│       ├── main.py           # Member 5
-│       ├── api/              # Member 5
-│       ├── agents/           # M1: research_lead, hypothesis, critic | M2: data, experiment | M3: literature, report
-│       ├── graph/            # Member 1 (state.py, workflow.py, routing.py)
+│       ├── main.py           # Planned (API-01) — FastAPI entrypoint
+│       ├── api/              # Planned (API-02/03, SSE-01) — REST routes & SSE endpoint
+│       ├── agents/           # IMPLEMENTED: all 7 agents
+│       ├── graph/            # IMPLEMENTED (ORCH-06): routing.py, workflow.py
 │       ├── services/
-│       │   ├── llm/          # Member 1
-│       │   ├── statistics/   # Member 2
-│       │   ├── literature/   # Member 3
-│       │   ├── reports/      # Member 3
-│       │   └── storage/      # Member 5
-│       ├── schemas/          # Shared (owner: Member 1, reviewers: M2/M3/M5)
-│       ├── database/         # Member 5
-│       ├── core/             # Member 5
-│       └── utils/            # Shared utilities
+│       │   ├── llm/          # IMPLEMENTED (ORCH-02): LLMProvider + 4 adapters
+│       │   ├── statistics/   # IMPLEMENTED (STAT-01..03): data_prep, synthetic, registry
+│       │   ├── literature/   # IMPLEMENTED (LIT-01..02): client, citations
+│       │   ├── reports/      # IMPLEMENTED (REPORT-01): 16-section Markdown renderer
+│       │   └── storage/      # IMPLEMENTED (DB-02): session-isolated LocalFileStorage
+│       ├── schemas/          # IMPLEMENTED (ORCH-01): canonical Pydantic v2 schemas
+│       ├── database/         # IMPLEMENTED (DB-01): schema, connection, repositories
+│       └── core/             # Planned (API-01) — config, logging, error envelope
 ├── datasets/                 # Validation datasets (gitignored raw files)
 ├── reports/                  # Generated reports (gitignored runtime output)
 ├── scripts/                  # Helper scripts (future)

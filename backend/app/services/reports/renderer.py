@@ -35,7 +35,19 @@ def _fmt_num(val: float | int | None, digits: int = 4) -> str:
         return "not computed"
     if isinstance(val, int):
         return str(val)
+    if val != 0.0 and abs(val) < 1e-4:
+        return f"{val:.3e}"
     return f"{val:.{digits}f}"
+
+
+def _fmt_p(val: float | None) -> str:
+    if val is None:
+        return "not computed"
+    if val == 0.0:
+        return "0.0 (below floating-point precision / asymptotic limit)"
+    if val < 1e-4:
+        return f"{val:.3e}"
+    return f"{val:.4f}"
 
 
 def build_canonical_sections(state: ResearchState, *, is_limited: bool) -> list[ReportSection]:
@@ -135,9 +147,12 @@ def build_canonical_sections(state: ResearchState, *, is_limited: bool) -> list[
     plan = state.statistical_analysis_plan
     if plan:
         methods = ", ".join(m.value for m in plan.methods) or "none"
+        alt = getattr(plan, "alternative", "two-sided")
         s9 = (
             f"- **Allowlisted Methods:** `{methods}`\n"
-            f"- **Pre-registered Alpha:** {plan.alpha}\n"
+            f"- **Planned Significance Level (alpha):** {plan.alpha}\n"
+            f"- **Alternative Direction:** `{alt}`\n"
+            f"- **Plan Provenance:** Generated internally before execution (not formally pre-registered)\n"
             f"- **Exploratory:** {plan.is_exploratory}\n"
             f"- **Rationale:** {plan.rationale or 'not provided'}"
         )
@@ -148,11 +163,29 @@ def build_canonical_sections(state: ResearchState, *, is_limited: bool) -> list[
     if latest_exp and latest_exp.tests:
         lines = []
         for t in latest_exp.tests:
-            lines.append(
-                f"- **{t.method_id.value}** (`n={t.sample_size if t.sample_size is not None else 'not computed'}`): "
-                f"{t.statistic_name or 'stat'}={_fmt_num(t.statistic_value)}, "
-                f"p={_fmt_num(t.p_value)}, reject_null={t.reject_null}"
-            )
+            if t.method_id.value == "descriptive_stats":
+                summary = (t.extra_metrics or {}).get("summary") or {}
+                if summary:
+                    lines.append("- **descriptive_stats** (no hypothesis test / p-value applicable):")
+                    lines.append("  | Variable | n | Missing | Mean | SD | Min | Q1 | Median | Q3 | Max | Skew |")
+                    lines.append("  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+                    for col_name, st in summary.items():
+                        lines.append(
+                            f"  | `{col_name}` | {_fmt_num(st.get('count'), 0)} | {_fmt_num(st.get('missing'), 0)} | "
+                            f"{_fmt_num(st.get('mean'))} | {_fmt_num(st.get('std'))} | {_fmt_num(st.get('min'))} | "
+                            f"{_fmt_num(st.get('q1'))} | {_fmt_num(st.get('median'))} | {_fmt_num(st.get('q3'))} | "
+                            f"{_fmt_num(st.get('max'))} | {_fmt_num(st.get('skew'))} |"
+                        )
+                else:
+                    lines.append("- **descriptive_stats:** summary unavailable.")
+            else:
+                alt = (t.extra_metrics or {}).get("alternative")
+                alt_txt = f", alternative=`{alt}`" if alt else ""
+                lines.append(
+                    f"- **{t.method_id.value}** (`n={t.sample_size if t.sample_size is not None else 'not computed'}`{alt_txt}): "
+                    f"{t.statistic_name or 'stat'}={_fmt_num(t.statistic_value)}, "
+                    f"p={_fmt_p(t.p_value)}, reject_null={t.reject_null}"
+                )
         s10 = "\n".join(lines)
     else:
         s10 = "not computed"
@@ -161,7 +194,7 @@ def build_canonical_sections(state: ResearchState, *, is_limited: bool) -> list[
     if latest_exp and latest_exp.assumption_checks:
         s11 = "\n".join(
             f"- **{a.name}** ({a.test_name or 'check'}): stat={_fmt_num(a.statistic)}, "
-            f"p={_fmt_num(a.p_value)}, passed={a.passed}. {a.note}"
+            f"p={_fmt_p(a.p_value)}, passed={a.passed}. {a.note}"
             for a in latest_exp.assumption_checks
         )
     else:

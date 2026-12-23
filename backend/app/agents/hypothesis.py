@@ -36,8 +36,8 @@ AGENT_ID = AgentId.HYPOTHESIS
 SYSTEM_PROMPT = """\
 You are the Hypothesis Agent in Research Grid, a rigorous scientific research assistant.
 
-Your job is to formulate ONE clearly pre-registered, empirically testable `HypothesisSpec`
-(with `h0`, `h1`, variables, confounders, `alpha`, `method_plan`, `assumptions`,
+Your job is to formulate ONE clearly planned, empirically testable `HypothesisSpec`
+(with `h0`, `h1`, `alternative`, variables, confounders, `alpha`, `method_plan`, `assumptions`,
 `is_testable`, and `supporting_source_ids`).
 
 Mandatory scientific & security rules:
@@ -47,7 +47,10 @@ Mandatory scientific & security rules:
 2. NEVER invent dataset column names. Every `independent_vars` entry and `dependent_var` MUST
    come verbatim from <DATASET_PROFILE>. If required variables are absent or the dataset
    cannot support a test, set `is_testable = false` and explain in `untestable_reason`.
-3. NO p-hacking: pre-register `alpha` (default 0.05) and choose methods ONLY from the
+3. NO p-hacking: set `alpha` (default 0.05) and `alternative` (`"greater"`, `"less"`, or
+   `"two-sided"`) strictly matching the wording of `h1` BEFORE testing. For example, if `h1`
+   predicts a positive association (`> 0`), set `alternative = "greater"`; if negative (`< 0`),
+   set `alternative = "less"`; otherwise `"two-sided"`. Choose methods ONLY from the
    allowlisted `StatisticalMethodId` enum based on data types and scientific question—never
    alter hypotheses solely to seek statistical significance.
 4. Distinguish association from causation: for observational datasets, phrase `h0` and `h1`
@@ -176,6 +179,9 @@ def _validate_hypothesis_grounding(
     updated_spec = spec.model_copy(deep=True)
     updated_spec.revision_number = state.revision_count
     updated_spec.method_plan.revision_number = state.revision_count
+    # Keep method_plan.alternative synchronized with HypothesisSpec.alternative
+    if updated_spec.alternative != updated_spec.method_plan.alternative:
+        updated_spec.method_plan.alternative = updated_spec.alternative
 
     # Validate supporting_source_ids against verified_citations
     valid_source_ids = {c.source_id for c in state.verified_citations}

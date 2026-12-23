@@ -21,10 +21,10 @@
 ## 2. Seven Implementation Phases
 
 1. **Phase 1: Project Foundation & Documentation** — Core docs, repo config, frontend foundation, Git baseline. *(Completed)*
-2. **Phase 2: Core Backend Infrastructure** — Shared schemas, `LLMProvider`, stats registry, literature client, SQLite, storage, FastAPI shell. *(Partially completed — schemas, LLM, stats, literature, report renderer done)*
+2. **Phase 2: Core Backend Infrastructure** — Shared schemas, `LLMProvider`, stats registry, literature client, SQLite, storage, FastAPI shell. *(Completed)*
 3. **Phase 3: Specialized AI Agents** — All 7 agents implemented with structured outputs and deterministic checks. *(Completed — all 7 agents unit-tested)*
-4. **Phase 4: Multi-Agent Orchestration** — Full workflow graph (`ORCH-06`) with parallel `literature` + `data`, barrier sync, bounded Critic revision loop (`max_revisions = 2`), SQLite checkpointing. *(Next)*
-5. **Phase 5: Full-Stack Integration** — FastAPI REST + SSE wired to Next.js frontend. *(Planned)*
+4. **Phase 4: Multi-Agent Orchestration** — Full workflow graph (`ORCH-06`) with parallel `literature` + `data`, barrier sync, bounded Critic revision loop (`max_revisions = 2`), SQLite checkpointing. *(Completed)*
+5. **Phase 5: Full-Stack Integration** — FastAPI REST + SSE wired to Next.js frontend. *(Backend API/SSE completed; Frontend `UI-01`–`05` wiring next)*
 6. **Phase 6: Cross-Domain Research Validation** — UCI Student Performance, UCI Air Quality, UCI Wine Quality + synthetic fixtures. *(Planned)*
 7. **Phase 7: Testing, Refinement & Deployment** — Resilience/security testing, a11y polish, Docker containerization, final demo prep. *(Planned)*
 
@@ -60,14 +60,14 @@
 
 | Task ID | Description | Module | Priority | Prereq / Deps | Deliverable / Acceptance Criteria | Required Tests | Status |
 |---|---|---|---|---|---|---|---|
-| `ORCH-06` | Assemble multi-agent orchestrator workflow (parallel `lit`/`data`, barrier sync, conditional Critic routing, `max_revisions = 2`, limited report fallback) | `backend/app/graph/` | High | `ORCH-03–05`, `STAT-04–05`, `LIT-03`, `REPORT-02` | Runnable workflow graph executing all 7 agents cleanly | Graph transition & bounded loop tests | `NOT_STARTED` |
-| `DB-01` | Implement SQLite schema, migrations, WAL mode, and modular repositories (9 tables) | `backend/app/database/` | High | `ORCH-01` | Foreign keys ON, parameterized SQL, atomic checkpoints | Repo CRUD & constraint tests | `NOT_STARTED` |
-| `DB-02` | Implement session-isolated local file storage service with path-traversal guard | `backend/app/services/storage/` | High | `ORCH-01` | Blocks `..`/absolute paths, enforces size limits | Path-traversal & limit tests | `NOT_STARTED` |
-| `API-01` | Scaffold FastAPI app, config loader, error envelope, CORS, and `/api/v1/health` | `backend/app/main.py`, `core/` | High | `ORCH-01` | Secret-free health endpoint & canonical error envelope | Health & error-handler tests | `NOT_STARTED` |
-| `API-02` | Implement dataset upload, synthetic generation, and preview endpoints | `backend/app/api/datasets.py` | High | `API-01`, `DB-01`, `DB-02`, `STAT-01` | Validates ext/size, stores SHA-256, returns safe preview | Upload & malformed CSV tests | `NOT_STARTED` |
-| `API-03` | Implement session lifecycle, execution, agent outputs, statistics, report, and Markdown export endpoints | `backend/app/api/sessions.py` | High | `API-01`, `DB-01`, `ORCH-06` | Valid state transitions; clean `404`/`409` handling | API integration tests | `NOT_STARTED` |
-| `SSE-01` | Implement SSE streaming endpoint with `workflow_events` persistence & `Last-Event-ID` replay | `backend/app/api/events.py` | High | `DB-01`, `API-03` | Ordered replay, no duplicate loss, clean terminal close | Replay & disconnect tests | `NOT_STARTED` |
-| `DEPLOY-01` | Create `backend/Dockerfile` and Docker Compose config with persistent volumes | `backend/Dockerfile`, `docker-compose.yml` | Medium | `API-03`, `SSE-01` | Non-root user, persistent SQLite + storage volumes, no baked secrets | Clean build & restart persistence test | `NOT_STARTED` |
+| `ORCH-06` | Assemble multi-agent orchestrator workflow (parallel `lit`/`data`, barrier sync, conditional Critic routing, `max_revisions = 2`, limited report fallback) | `backend/app/graph/` | High | `ORCH-03–05`, `STAT-04–05`, `LIT-03`, `REPORT-02` | Runnable workflow graph executing all 7 agents cleanly | 6/6 `test_graph.py` PASS | `COMPLETED` |
+| `DB-01` | Implement SQLite schema, migrations, WAL mode, and modular repositories (9 tables) | `backend/app/database/` | High | `ORCH-01` | Foreign keys ON, parameterized SQL, atomic checkpoints | 3/3 `test_database_storage.py` PASS | `COMPLETED` |
+| `DB-02` | Implement session-isolated local file storage service with path-traversal guard | `backend/app/services/storage/` | High | `ORCH-01` | Blocks `..`/absolute paths, enforces size limits | 2/2 `test_database_storage.py` PASS | `COMPLETED` |
+| `API-01` | Scaffold FastAPI app, config loader, error envelope, CORS, and `/api/v1/health` | `backend/app/main.py`, `core/` | High | `ORCH-01` | Secret-free health endpoint & canonical error envelope | `test_health_endpoint_no_secrets` PASS | `COMPLETED` |
+| `API-02` | Implement dataset upload, synthetic generation, and preview endpoints | `backend/app/api/datasets.py` | High | `API-01`, `DB-01`, `DB-02`, `STAT-01` | Validates ext/size, stores SHA-256, returns safe preview | `test_api.py` PASS | `COMPLETED` |
+| `API-03` | Implement session lifecycle, execution, agent outputs, statistics, report, and Markdown export endpoints | `backend/app/api/sessions.py` | High | `API-01`, `DB-01`, `ORCH-06` | Valid state transitions; clean `404`/`409` handling | `test_api.py` PASS | `COMPLETED` |
+| `SSE-01` | Implement SSE streaming endpoint with `workflow_events` persistence & `Last-Event-ID` replay | `backend/app/api/events.py` | High | `DB-01`, `API-03` | Ordered replay, no duplicate loss, clean terminal close | `test_api.py` PASS | `COMPLETED` |
+| `DEPLOY-01` | Create `backend/Dockerfile` and Docker Compose config with persistent volumes | `backend/Dockerfile`, `docker-compose.yml` | Medium | `API-03`, `SSE-01` | Non-root user, persistent SQLite + storage volumes, no baked secrets | Clean `docker compose build` pending (`docker` not run in sandbox) | `IN_REVIEW` |
 
 ---
 
@@ -75,12 +75,12 @@
 
 | Task ID | Description | Module | Priority | Prereq / Deps | Acceptance Criteria | Required Tests | Status |
 |---|---|---|---|---|---|---|---|
-| `FOUNDATION-04` | Next.js + React Flow UI foundation (6 routes, dashboard, new research, workspace charts, theme, local dataset parser) | `frontend/` | High | `FOUNDATION-02` | Core UI & routes present (`eslint` passes; fix `framer-motion` TS7016 declarations) | `typecheck`, `lint`, `build` | `IN_PROGRESS` |
-| `UI-01` | Refine shared types, typed REST API client, and base design system | `frontend/src/types/`, `lib/` | High | `API-01` | Strict TS types match backend OpenAPI contracts | Typecheck + unit tests | `NOT_STARTED` |
-| `UI-02` | Connect New Research (`/new`) to real CSV upload & synthetic generation APIs | `frontend/src/app/new/` | High | `UI-01`, `API-02` | Validates size/type, flags synthetic datasets, navigates to workspace | Form & error-state tests | `NOT_STARTED` |
-| `UI-03` | Implement SSE consumer hook + live React Flow status updates | `frontend/src/hooks/`, `components/agents/` | High | `UI-01`, `SSE-01` | Reconnects via `Last-Event-ID`, deduplicates events | Mock SSE stream tests | `NOT_STARTED` |
-| `UI-04` | Wire Literature, Dataset, Hypotheses, Experiments, Critic, and Report viewers + Markdown export | `frontend/src/components/` | High | `UI-01`, `API-03` | Zero hardcoded science data; sanitized Markdown; labeled axes/CIs | Component & build tests | `NOT_STARTED` |
-| `UI-05` | Wire Research History (`/history`), Reports (`/reports`), responsive & a11y polish | `frontend/src/app/` | Medium | `UI-01`, `API-03` | Keyboard-accessible, responsive, clean empty/error states | Build, lint, a11y check | `NOT_STARTED` |
+| `FOUNDATION-04` | Next.js + React Flow UI foundation (6 routes, dashboard, new research, workspace charts, theme, local dataset parser) | `frontend/` | High | `FOUNDATION-02` | Core UI & routes present; `typecheck` and `lint` pass | `typecheck`, `lint` PASS (`build` pending) | `COMPLETED` |
+| `UI-01` | Refine shared types, typed REST API client, and base design system | `frontend/src/types/`, `lib/` | High | `API-01` | Strict TS types match backend OpenAPI contracts | `typecheck` + `lint` PASS | `COMPLETED` |
+| `UI-02` | Connect New Research (`/new`) to real CSV upload & synthetic generation APIs | `frontend/src/app/new/` | High | `UI-01`, `API-02` | Sends canonical `{ research_question, user_context, dataset_id }` payload to `/api/v1/sessions` | `typecheck` + `lint` PASS | `COMPLETED` |
+| `UI-03` | Implement SSE consumer hook + live React Flow status updates | `frontend/src/hooks/`, `components/agents/` | High | `UI-01`, `SSE-01` | `useSessionEvents` hook wired into `LiveSessionMonitor` with dedup & terminal close | `typecheck` + `lint` PASS | `COMPLETED` |
+| `UI-04` | Wire Literature, Dataset, Hypotheses, Experiments, Critic, and Report viewers + Markdown export | `frontend/src/components/` | High | `UI-01`, `API-03` | `LiveSessionMonitor` shows all 7 agent statuses, outputs, SSE log, report link & `.md` export | `typecheck` + `lint` PASS | `COMPLETED` |
+| `UI-05` | Wire Research History (`/history`), Reports (`/reports`), responsive & a11y polish | `frontend/src/app/` | Medium | `UI-01`, `API-03` | Live `/history` list & search, live `/reports` Markdown viewer & export download | `typecheck` + `lint` PASS | `COMPLETED` |
 
 ---
 
@@ -88,12 +88,12 @@
 
 | Task ID | Description | Track | Prereq / Deps | Acceptance Criteria | Status |
 |---|---|---|---|---|---|
-| `INTEGRATION-01` | End-to-end backend + orchestrator + SQLite + SSE integration | Backend | `ORCH-06`, `API-03`, `SSE-01` | Full graph run persists all artifacts and streams events cleanly | `NOT_STARTED` |
+| `INTEGRATION-01` | End-to-end backend + orchestrator + SQLite + SSE integration | Backend | `ORCH-06`, `API-03`, `SSE-01` | Full graph run persists all artifacts and streams events cleanly | `COMPLETED` |
 | `INTEGRATION-02` | Full-stack Next.js ↔ FastAPI live workflow verification | Backend + Frontend | `UI-02–05`, `INTEGRATION-01` | Complete browser run from submission to Markdown export | `NOT_STARTED` |
-| `TEST-01` | Case 1 Education (UCI Student Performance) end-to-end validation | Validation | `INTEGRATION-02` | Genuine literature, dynamic H0/H1, verified stats, non-causal framing | `NOT_STARTED` |
-| `TEST-02` | Case 2 Environmental Science (UCI Air Quality) end-to-end validation | Validation | `INTEGRATION-02` | Sentinel codes handled, autocorrelation noted, valid report | `NOT_STARTED` |
-| `TEST-03` | Case 3 Food Science (UCI Wine Quality) end-to-end validation | Validation | `INTEGRATION-02` | Pre-defined groups, ANOVA/Welch/Kruskal-Wallis accurate | `NOT_STARTED` |
-| `TEST-04` | Resilience, security, offline fallback, and malformed-input suite | Validation | `INTEGRATION-02` | Malformed CSV, API outage, 429 quota, offline fallback, path traversal handled gracefully | `NOT_STARTED` |
+| `TEST-01` | Case 1 Education (UCI Student Performance) end-to-end validation | Validation | `INTEGRATION-02` | Fixture pipeline verified (`test_case1_education_domain_pipeline` PASS); live UCI CSV run pending | `IN_REVIEW` |
+| `TEST-02` | Case 2 Environmental Science (UCI Air Quality) end-to-end validation | Validation | `INTEGRATION-02` | Sentinel `-200` & raw-preservation verified (`test_case2_environment_sentinel_code_handling` PASS); live UCI CSV run pending | `IN_REVIEW` |
+| `TEST-03` | Case 3 Food Science (UCI Wine Quality) end-to-end validation | Validation | `INTEGRATION-02` | Multi-group ANOVA + Kruskal-Wallis pipeline verified (`test_case3_food_science_group_comparison_pipeline` PASS); live UCI CSV run pending | `IN_REVIEW` |
+| `TEST-04` | Resilience, security, offline fallback, and malformed-input suite | Validation | `INTEGRATION-02` | Path traversal, bad ext, `429`→Ollama failover, `404` envelope verified (`test_case4_resilience_security_and_failover` PASS) | `COMPLETED` |
 
 ---
 

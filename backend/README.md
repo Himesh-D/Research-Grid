@@ -1,42 +1,46 @@
-# Backend — Planned Structure & Ownership
+# Backend — Structure, Virtual Environment & Setup
 
-> **Phase 1 Status:** Not implemented yet. This directory intentionally contains only this planning README so no fake backend endpoints or empty placeholder files exist before Phase 2.
+## Local Setup (`backend/.venv`)
 
-## Planned Layout (Phases 2–5)
+The backend uses a project-local Python virtual environment at `backend/.venv` (gitignored) with dependencies listed in [requirements.txt](requirements.txt).
+
+```powershell
+# Create venv (from repo root)
+C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m venv backend\.venv
+
+# Activate venv (PowerShell)
+backend\.venv\Scripts\Activate.ps1
+
+# Install dependencies
+pip install -r backend\requirements.txt
+
+# Run backend tests
+$env:PYTHONPATH = "backend"
+python -m unittest discover -s backend/tests -v
+```
+
+## Current Layout
 
 ```text
 backend/
+├── .venv/                     # Gitignored local Python virtual environment
+├── requirements.txt           # Backend dependencies
 ├── app/
-│   ├── main.py                # FastAPI entrypoint (Member 5)
-│   ├── api/                   # REST routes & SSE endpoint (Member 5)
-│   ├── agents/
-│   │   ├── research_lead.py   # Member 1
-│   │   ├── hypothesis.py      # Member 1
-│   │   ├── critic.py          # Member 1
-│   │   ├── data.py            # Member 2
-│   │   ├── experiment.py      # Member 2
-│   │   ├── literature.py      # Member 3
-│   │   └── report.py          # Member 3
-│   ├── graph/                 # LangGraph state, workflow, routing (Member 1)
+│   ├── main.py                # Planned (API-01) — FastAPI entrypoint
+│   ├── api/                   # Planned (API-02/03, SSE-01) — REST & SSE routes
+│   ├── agents/                # Implemented: research_lead, literature, data, hypothesis, experiment, critic, report
+│   ├── graph/                 # Implemented (ORCH-06): routing.py, workflow.py
 │   ├── services/
-│   │   ├── llm/               # Unified LLMProvider + adapters (Member 1)
-│   │   ├── statistics/        # Data prep, synthetic gen, allowlisted registry (Member 2)
-│   │   ├── literature/        # OpenAlex/Crossref client & citation validator (Member 3)
-│   │   ├── reports/           # 16-section Markdown renderer (Member 3)
-│   │   └── storage/           # Session-isolated file storage (Member 5)
-│   ├── schemas/               # Shared Pydantic v2 contracts (Owner: M1; Reviewers: M2/M3/M5)
-│   ├── database/              # SQLite schema, migrations, repos (Member 5)
-│   ├── core/                  # Config, logging, error envelope (Member 5)
-│   └── utils/                 # Shared helpers
-├── tests/                     # Pytest suites across all modules
-└── Dockerfile                 # Planned Phase 7 backend container
+│   │   ├── llm/               # Implemented (ORCH-02): LLMProvider + Groq, OpenAI, Anthropic, Ollama
+│   │   ├── statistics/        # Implemented (STAT-01..03): data_prep, synthetic, allowlisted registry
+│   │   ├── literature/        # Implemented (LIT-01..02): OpenAlex/Crossref client & citation validator
+│   │   ├── reports/           # Implemented (REPORT-01): 16-section Markdown renderer
+│   │   └── storage/           # Implemented (DB-02): session-isolated LocalFileStorage
+│   ├── schemas/               # Implemented (ORCH-01): canonical Pydantic v2 contracts
+│   ├── database/              # Implemented (DB-01): 9-table SQLite schema, WAL, migrations, repos
+│   └── core/                  # Planned (API-01) — config, logging, error envelope
+├── tests/                     # 55 unit/numerical/planted-error/graph/DB/storage tests
+└── Dockerfile                 # Planned (DEPLOY-01) backend container
 ```
 
-## Key Planned Dependencies (Do Not Install Until Phase 2)
-- `fastapi`, `uvicorn`, `pydantic`
-- `langgraph`, `langchain-core`
-- `groq`, `openai`, `anthropic`, `httpx`
-- `pandas`, `numpy`, `scipy`, `statsmodels`
-- `pytest`
-
-Authoritative contracts are defined in [../architecture.md](../architecture.md), task assignments in [../phases.md](../phases.md), and mandatory rules in [../rules.md](../rules.md).
+Authoritative contracts are defined in [../architecture.md](../architecture.md), task status in [../phases.md](../phases.md), and mandatory rules in [../rules.md](../rules.md).

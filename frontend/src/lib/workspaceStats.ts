@@ -205,7 +205,7 @@ export function computeColumnSummaries(
       const s = String(v);
       freq.set(s, (freq.get(s) ?? 0) + 1);
     }
-    let topValue = "—";
+    let topValue = "-";
     let topCount = 0;
     for (const [k, c] of freq.entries()) {
       if (c > topCount) {

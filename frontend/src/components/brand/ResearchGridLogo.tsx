@@ -1,12 +1,12 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Clean open orbital/nucleus Research Grid logo matching the reference brand mark.
- * Three intersecting thin elliptical orbits around a subtle central nucleus dot.
- * Single source of truth used in sidebar, mobile header, and OrbitalLoader.
+ * Official ResearchGrid 2x2 grid emblem matching frontend/src/app/icon.svg
+ * and favicon.ico. Single source of truth used across AppShell, mobile drawer,
+ * and the landing page.
  */
 export function ResearchGridLogo({
-  size = 38,
+  size = 24,
   className,
 }: {
   size?: number;
@@ -16,45 +16,17 @@ export function ResearchGridLogo({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 44 44"
+      viewBox="0 0 32 32"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={cn("shrink-0", className)}
       aria-hidden="true"
     >
-      {/* Three symmetrical intersecting orbital rings */}
-      <ellipse
-        cx="22"
-        cy="22"
-        rx="17"
-        ry="7"
-        transform="rotate(0 22 22)"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeOpacity="0.92"
-      />
-      <ellipse
-        cx="22"
-        cy="22"
-        rx="17"
-        ry="7"
-        transform="rotate(60 22 22)"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeOpacity="0.92"
-      />
-      <ellipse
-        cx="22"
-        cy="22"
-        rx="17"
-        ry="7"
-        transform="rotate(120 22 22)"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeOpacity="0.92"
-      />
-      {/* Central nucleus */}
-      <circle cx="22" cy="22" r="2.6" fill="var(--rg-accent)" />
+      <rect width="32" height="32" rx="6" fill="#141918" />
+      <rect x="7" y="7" width="7" height="7" rx="1" fill="#2FA39A" />
+      <rect x="18" y="7" width="7" height="7" rx="1" fill="#E6EAE8" fillOpacity="0.78" />
+      <rect x="7" y="18" width="7" height="7" rx="1" fill="#E6EAE8" fillOpacity="0.78" />
+      <rect x="18" y="18" width="7" height="7" rx="1" fill="#2FA39A" />
     </svg>
   );
 }

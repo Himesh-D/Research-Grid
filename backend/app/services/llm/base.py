@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import collections
+import hashlib
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +23,19 @@ from app.schemas.envelopes import LLMMetadata
 T = TypeVar("T", bound=BaseModel)
 
 _CODE_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)\s*```", re.IGNORECASE)
+_RETRY_AFTER_MSG_RE = re.compile(r"try again in\s+([0-9]+(?:\.[0-9]+)?)\s*s", re.IGNORECASE)
+
+
+def _extract_retry_delay_s(message: str, default_delay_s: float) -> float:
+    """Honor provider-suggested wait times on HTTP 429 (bounded to 20s)."""
+    match = _RETRY_AFTER_MSG_RE.search(message)
+    if match:
+        try:
+            suggested = float(match.group(1)) + 0.5
+            return min(max(suggested, default_delay_s), 20.0)
+        except ValueError:
+            return default_delay_s
+    return default_delay_s
 
 
 # ---------------------------------------------------------------------------
@@ -78,8 +94,12 @@ def default_http_post(
     timeout_s: float,
 ) -> HTTPResponse:
     """Send a non-streaming JSON POST request using Python stdlib urllib."""
+    req_headers = dict(headers)
+    if not any(k.lower() == "user-agent" for k in req_headers):
+        # Cloudflare in front of api.groq.com blocks Python-urllib's default UA (HTTP 403 / code 1010)
+        req_headers["User-Agent"] = "ResearchGrid/1.0"
     encoded = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(url=url, data=encoded, headers=headers, method="POST")
+    req = urllib.request.Request(url=url, data=encoded, headers=req_headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
             raw = resp.read().decode("utf-8", errors="replace")
@@ -100,18 +120,21 @@ def default_http_post(
 class LLMConfig:
     """Configuration loaded strictly from environment variables (.env.example)."""
 
-    primary_provider: str = "groq"
-    failover_order: tuple[str, ...] = ("groq", "ollama")
+    app_env: str = "development"
+    primary_provider: str = "gemini"
+    failover_order: tuple[str, ...] = ("gemini", "groq", "ollama")
 
+    gemini_enabled: bool = True
+    gemini_api_key: str | None = None
+    gemini_model: str | None = None
+    gemini_fallback_models: tuple[str, ...] = ()
+    gemini_rpm_limit: int = 10
+
+    groq_enabled: bool = True
     groq_api_key: str | None = None
     groq_model: str | None = None
 
-    openai_api_key: str | None = None
-    openai_model: str | None = None
-
-    anthropic_api_key: str | None = None
-    anthropic_model: str | None = None
-
+    ollama_enabled: bool = True
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str | None = None
 
@@ -119,6 +142,10 @@ class LLMConfig:
     max_tokens: int = 2048
     timeout_s: float = 60.0
     max_retries: int = 2
+    max_concurrent_requests: int = 2
+    max_retry_delay_s: float = 20.0
+    cache_enabled: bool = True
+    cache_ttl_s: int = 600
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "LLMConfig":
@@ -130,32 +157,170 @@ class LLMConfig:
             if val is None:
                 return None
             stripped = val.strip()
+            if (
+                len(stripped) >= 2
+                and stripped[0] == stripped[-1]
+                and stripped[0] in ('"', "'")
+            ):
+                stripped = stripped[1:-1].strip()
             return stripped or None
 
-        raw_order = _clean("LLM_FAILOVER_ORDER") or ""
-        parsed_order = tuple(
-            p.strip().lower() for p in raw_order.split(",") if p.strip()
+        def _bool(key: str, default: bool) -> bool:
+            raw = _clean(key)
+            if raw is None:
+                return default
+            return raw.lower() in ("1", "true", "yes", "on")
+
+        app_env = (_clean("APP_ENV") or "development").lower()
+        is_prod = app_env in ("production", "prod")
+
+        # Support both canonical new names and legacy names seamlessly
+        primary = (
+            _clean("LLM_PRIMARY_PROVIDER")
+            or _clean("LLM_PROVIDER")
+            or "gemini"
+        ).lower()
+
+        raw_fallbacks = _clean("LLM_FALLBACK_PROVIDERS")
+        raw_legacy_order = _clean("LLM_FAILOVER_ORDER")
+        parsed_order: list[str] = []
+
+        if raw_fallbacks is not None:
+            parsed_order.append(primary)
+            for p in raw_fallbacks.split(","):
+                name = p.strip().lower()
+                if name and name not in parsed_order:
+                    parsed_order.append(name)
+        elif raw_legacy_order is not None:
+            for p in raw_legacy_order.split(","):
+                name = p.strip().lower()
+                if name and name not in parsed_order:
+                    parsed_order.append(name)
+        else:
+            default_chain = ("gemini", "groq") if is_prod else ("gemini", "groq", "ollama")
+            parsed_order.append(primary)
+            for name in default_chain:
+                if name not in parsed_order:
+                    parsed_order.append(name)
+
+        # In production/cloud, Ollama is disabled by default unless explicitly enabled
+        ollama_default = not is_prod
+
+        raw_gem_fb = _clean("GEMINI_FALLBACK_MODELS") or ""
+        gem_fallbacks = tuple(
+            m.strip() for m in raw_gem_fb.split(",") if m.strip()
         )
-        primary = (_clean("LLM_PROVIDER") or "groq").lower()
-        if not parsed_order:
-            parsed_order = (primary,)
 
         return cls(
+            app_env=app_env,
             primary_provider=primary,
-            failover_order=parsed_order,
+            failover_order=tuple(parsed_order),
+            gemini_enabled=_bool("GEMINI_ENABLED", True),
+            gemini_api_key=_clean("GEMINI_API_KEY"),
+            gemini_model=_clean("GEMINI_MODEL"),
+            gemini_fallback_models=gem_fallbacks,
+            gemini_rpm_limit=max(1, int(_clean("GEMINI_RPM_LIMIT") or "10")),
+            groq_enabled=_bool("GROQ_ENABLED", True),
             groq_api_key=_clean("GROQ_API_KEY"),
             groq_model=_clean("GROQ_MODEL"),
-            openai_api_key=_clean("OPENAI_API_KEY"),
-            openai_model=_clean("OPENAI_MODEL"),
-            anthropic_api_key=_clean("ANTHROPIC_API_KEY"),
-            anthropic_model=_clean("ANTHROPIC_MODEL"),
+            ollama_enabled=_bool("OLLAMA_ENABLED", ollama_default),
             ollama_base_url=(_clean("OLLAMA_BASE_URL") or "http://localhost:11434").rstrip("/"),
             ollama_model=_clean("OLLAMA_MODEL"),
             temperature=float(_clean("LLM_TEMPERATURE") or "0.2"),
             max_tokens=int(_clean("LLM_MAX_TOKENS") or "2048"),
-            timeout_s=float(_clean("LLM_TIMEOUT_SECONDS") or "60"),
+            timeout_s=float(
+                _clean("LLM_REQUEST_TIMEOUT_SECONDS")
+                or _clean("LLM_TIMEOUT_SECONDS")
+                or "60"
+            ),
             max_retries=max(0, int(_clean("LLM_MAX_RETRIES") or "2")),
+            max_concurrent_requests=max(1, int(_clean("LLM_MAX_CONCURRENT_REQUESTS") or "2")),
+            max_retry_delay_s=max(1.0, float(_clean("LLM_MAX_RETRY_DELAY_SECONDS") or "20")),
+            cache_enabled=_bool("LLM_CACHE_ENABLED", True),
+            cache_ttl_s=max(0, int(_clean("LLM_CACHE_TTL_SECONDS") or "600")),
         )
+
+
+# ---------------------------------------------------------------------------
+# Lightweight Thread-Safe Rate Limiter & Bounded TTL Response Cache
+# ---------------------------------------------------------------------------
+
+
+class SlidingWindowRateLimiter:
+    """Enforces a strict requests-per-minute cap without external infrastructure."""
+
+    def __init__(self, rpm_limit: int = 10, window_s: float = 60.0) -> None:
+        self._rpm_limit = max(1, rpm_limit)
+        self._window_s = window_s
+        self._timestamps: collections.deque[float] = collections.deque()
+        self._lock = threading.Lock()
+
+    def acquire(self, sleep_fn: Callable[[float], None] = time.sleep) -> float:
+        """Block only as long as needed to stay within rpm_limit; returns seconds waited."""
+        total_waited = 0.0
+        while True:
+            with self._lock:
+                now = time.monotonic()
+                cutoff = now - self._window_s
+                while self._timestamps and self._timestamps[0] <= cutoff:
+                    self._timestamps.popleft()
+                if len(self._timestamps) < self._rpm_limit:
+                    self._timestamps.append(now)
+                    return total_waited
+                wait_s = max(0.05, self._window_s - (now - self._timestamps[0]))
+            sleep_fn(wait_s)
+            total_waited += wait_s
+
+
+class BoundedTTLCache:
+    """Thread-safe bounded in-memory cache for validated structured LLM outputs."""
+
+    def __init__(self, max_entries: int = 128, ttl_s: float = 600.0) -> None:
+        self._max_entries = max(1, max_entries)
+        self._ttl_s = max(0.0, ttl_s)
+        self._store: collections.OrderedDict[str, tuple[float, Any]] = collections.OrderedDict()
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def make_key(
+        provider: str,
+        model: str,
+        schema_name: str,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> str:
+        digest = hashlib.sha256()
+        for part in (provider, model, schema_name, system_prompt, user_prompt):
+            digest.update(part.encode("utf-8", errors="replace"))
+            digest.update(b"\x00")
+        return digest.hexdigest()
+
+    def get(self, key: str) -> Any | None:
+        if self._ttl_s <= 0:
+            return None
+        with self._lock:
+            entry = self._store.get(key)
+            if entry is None:
+                return None
+            expires_at, value = entry
+            if time.monotonic() >= expires_at:
+                del self._store[key]
+                return None
+            self._store.move_to_end(key)
+            return value
+
+    def set(self, key: str, value: Any) -> None:
+        if self._ttl_s <= 0:
+            return
+        with self._lock:
+            self._store[key] = (time.monotonic() + self._ttl_s, value)
+            self._store.move_to_end(key)
+            while len(self._store) > self._max_entries:
+                self._store.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._store.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -307,10 +472,23 @@ class BaseHTTPJSONProvider:
                         f"{http_resp.body[:300]}"
                     )
                 if http_resp.status_code in (401, 403):
+                    detail = http_resp.body.strip()[:200]
+                    if http_resp.status_code == 403 and "1010" in detail:
+                        raise LLMConfigurationError(
+                            f"{self.provider_name} request blocked by gateway/WAF "
+                            f"(HTTP 403: {detail}). Check User-Agent or network policy."
+                        )
+                    suffix = f": {detail}" if detail else "."
                     raise LLMConfigurationError(
-                        f"{self.provider_name} authentication failed (HTTP {http_resp.status_code})."
+                        f"{self.provider_name} authentication failed "
+                        f"(HTTP {http_resp.status_code}){suffix}"
                     )
                 if http_resp.status_code >= 400:
+                    if http_resp.status_code == 400 and "json_validate_failed" in http_resp.body:
+                        raise LLMSchemaValidationError(
+                            f"{self.provider_name} JSON validation failed (HTTP 400): "
+                            f"{http_resp.body[:300]}"
+                        )
                     raise LLMError(
                         f"{self.provider_name} request failed (HTTP {http_resp.status_code}): "
                         f"{http_resp.body[:300]}"
@@ -358,6 +536,8 @@ class BaseHTTPJSONProvider:
                 last_error = exc
                 if attempt < self.max_retries:
                     delay = self._backoff_base_s * (2**attempt)
+                    if isinstance(exc, LLMRateLimitError):
+                        delay = _extract_retry_delay_s(str(exc), delay)
                     if delay > 0:
                         self._sleep(delay)
                     continue

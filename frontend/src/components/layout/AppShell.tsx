@@ -1,46 +1,83 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   Home,
   Compass,
   LayoutGrid,
   History,
-  FileText,
   Settings,
   Menu,
   X,
   Search,
-  Bell,
+  Plus,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ResearchGridLogo } from "@/components/brand/ResearchGridLogo";
+import { CommandPalette } from "@/components/layout/CommandPalette";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { StatusBadge } from "@/components/ui/StatusBadge";
+import { checkBackendHealth, listResearchSessions } from "@/lib/api";
+import { workspaceHref } from "@/lib/workspaceNav";
+import type { SessionSummary } from "@/types/research";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", shortLabel: "Dashboard", icon: Home },
-  { href: "/new", label: "New Research", shortLabel: "New Research", icon: Compass },
-  { href: "/workspace", label: "Research Workspace", shortLabel: "Workspace", icon: LayoutGrid },
-  { href: "/history", label: "Research History", shortLabel: "History", icon: History },
-  { href: "/reports", label: "Reports", shortLabel: "Reports", icon: FileText },
-  { href: "/settings", label: "Settings", shortLabel: "Settings", icon: Settings },
+  { href: "/dashboard", label: "Command Center", icon: Home },
+  { href: "/new", label: "New Research", icon: Compass },
+  { href: "/workspace", label: "Workspace", icon: LayoutGrid },
+  { href: "/history", label: "History", icon: History },
+  { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
+
+function routeTitle(pathname: string): string {
+  if (pathname === "/dashboard") return "Research Command Center";
+  if (pathname.startsWith("/new")) return "New Research Study";
+  if (pathname.startsWith("/workspace")) return "Research Workspace";
+  if (pathname.startsWith("/history")) return "Archival History";
+  if (pathname.startsWith("/reports")) return "Scientific Reports";
+  if (pathname.startsWith("/settings")) return "System Settings";
+  return "ResearchGrid";
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [searchFocused, setSearchFocused] = useState(false);
-  const [searchValue, setSearchValue] = useState("");
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const notifRef = useRef<HTMLDivElement | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+  const [recentSessions, setRecentSessions] = useState<SessionSummary[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshShell = () => {
+      checkBackendHealth()
+        .then((res) => {
+          if (active) setBackendOnline(res.status === "ok");
+        })
+        .catch(() => {
+          if (active) setBackendOnline(false);
+        });
+      listResearchSessions({ limit: 4 })
+        .then((res) => {
+          if (active) setRecentSessions(res.items);
+        })
+        .catch(() => {
+          if (active) setRecentSessions([]);
+        });
+    };
+    refreshShell();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") refreshShell();
+    }, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -68,76 +105,80 @@ export function AppShell({ children }: { children: ReactNode }) {
     function handleKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        searchInputRef.current?.focus();
+        setCommandOpen((prev) => !prev);
       } else if (event.key === "Escape") {
         setMobileOpen(false);
-        setNotifOpen(false);
-        setSearchFocused(false);
-        searchInputRef.current?.blur();
+        setCommandOpen(false);
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  useEffect(() => {
-    if (!notifOpen) return;
-    function handlePointerDown(event: MouseEvent) {
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
-        setNotifOpen(false);
-      }
-    }
-    window.addEventListener("mousedown", handlePointerDown);
-    return () => window.removeEventListener("mousedown", handlePointerDown);
-  }, [notifOpen]);
-
-  function renderNavLinks(layoutGroup: string, collapsed = false) {
+  function renderApiIndicator(compact = false) {
+    const dotColor =
+      backendOnline === true
+        ? "#2DD4BF"
+        : backendOnline === false
+          ? "#EAB308"
+          : "#8A9490";
     return (
-      <nav aria-label="Main navigation" className="flex flex-col gap-1 px-2.5">
-        {NAV_ITEMS.map(({ href, label, shortLabel, icon: Icon }) => {
-          const isActive =
-            href === "/" ? pathname === "/" : pathname.startsWith(href);
+      <div
+        className={cn(
+          "inline-flex items-center gap-2 text-[11.5px]",
+          compact && "justify-center"
+        )}
+        style={{ color: "var(--rg-sidebar-muted)" }}
+        title={
+          backendOnline === true
+            ? "API Connected"
+            : backendOnline === false
+              ? "API Offline"
+              : "Connecting…"
+        }
+      >
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: dotColor }}
+        />
+        {!compact ? (
+          <span className="truncate font-mono text-[10.5px]">
+            {backendOnline === true
+              ? "API Connected"
+              : backendOnline === false
+                ? "API Offline"
+                : "Connecting…"}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
+
+  function renderNavLinks(collapsed = false) {
+    return (
+      <nav aria-label="Main navigation" className="flex flex-col gap-0.5 px-2.5">
+        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          const isActive = pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              aria-label={label}
+              prefetch={true}
               title={label}
               onClick={() => setMobileOpen(false)}
               className={cn(
-                "group relative flex items-center rounded-xl py-2 text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]",
-                collapsed ? "justify-center px-2" : "gap-2.5 px-3",
-                isActive
-                  ? "font-semibold text-[var(--rg-accent)] dark:text-white"
-                  : "font-medium text-[var(--rg-text-secondary)] hover:bg-[var(--rg-soft-violet)]/60 hover:text-[var(--rg-text-primary)]"
+                "flex h-9 items-center rounded-[5px] text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/30",
+                collapsed ? "justify-center px-2" : "gap-2.5 px-2.5",
+                isActive ? "font-medium text-white" : "hover:text-white"
               )}
+              style={{
+                backgroundColor: isActive ? "var(--rg-sidebar-active)" : "transparent",
+                color: isActive ? "#FFFFFF" : "var(--rg-sidebar-muted)",
+              }}
             >
-              {isActive ? (
-                <motion.span
-                  layoutId={layoutGroup}
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                  className="pointer-events-none absolute inset-0 rounded-xl border border-[var(--rg-border-accent)] bg-[var(--rg-soft-violet)] shadow-xs"
-                />
-              ) : null}
-              {isActive ? (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-0 top-1/2 h-4.5 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--rg-accent)] dark:bg-[var(--rg-accent-cyan)]"
-                />
-              ) : null}
-              <Icon
-                className={cn(
-                  "relative z-10 h-[16px] w-[16px] shrink-0 transition-colors",
-                  isActive
-                    ? "text-[var(--rg-accent)] dark:text-[var(--rg-accent-cyan)]"
-                    : "text-[var(--rg-text-secondary)] group-hover:text-[var(--rg-text-primary)]"
-                )}
-                strokeWidth={isActive ? 2.1 : 1.85}
-                aria-hidden="true"
-              />
-              {!collapsed ? (
-                <span className="relative z-10 truncate">{shortLabel}</span>
-              ) : null}
+              <Icon className="h-4 w-4 shrink-0" strokeWidth={1.7} aria-hidden="true" />
+              {!collapsed ? <span className="truncate">{label}</span> : null}
             </Link>
           );
         })}
@@ -145,331 +186,230 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  return (
-    <div className="rg-atmosphere flex min-h-screen text-[var(--rg-text-primary)]">
-      {/* Subtle sweeping orbital geometry in background */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1440 900"
-        fill="none"
-        preserveAspectRatio="xMidYMin slice"
-        className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+  function renderRecentSection(collapsed = false) {
+    if (collapsed || recentSessions.length === 0) return null;
+    return (
+      <div
+        className="mt-4 border-t px-2.5 pt-4"
+        style={{ borderColor: "var(--rg-sidebar-divider)" }}
       >
-        <circle cx="1140" cy="210" r="340" stroke="var(--rg-hero-arc)" strokeWidth="1" />
-        <circle cx="1140" cy="210" r="460" stroke="var(--rg-hero-arc-soft)" strokeWidth="0.9" />
-        <ellipse
-          cx="1140"
-          cy="210"
-          rx="540"
-          ry="180"
-          transform="rotate(-18 1140 210)"
-          stroke="var(--rg-hero-arc)"
-          strokeWidth="0.85"
-        />
-        <ellipse
-          cx="140"
-          cy="860"
-          rx="320"
-          ry="150"
-          transform="rotate(24 140 860)"
-          stroke="var(--rg-hero-arc-soft)"
-          strokeWidth="1"
-        />
-      </svg>
+        <div
+          className="mb-1.5 px-2.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.12em]"
+          style={{ color: "var(--rg-sidebar-muted)" }}
+        >
+          Recent Sessions
+        </div>
+        <div className="flex flex-col gap-0.5">
+          {recentSessions.map((s) => (
+            <Link
+              key={s.session_id}
+              href={workspaceHref(s.session_id)}
+              onClick={() => setMobileOpen(false)}
+              className="block truncate rounded-[5px] px-2.5 py-1.5 text-[12px] transition-colors hover:bg-white/[0.06] hover:text-white"
+              style={{ color: "var(--rg-sidebar-ink)" }}
+              title={s.research_question}
+            >
+              {s.research_question}
+            </Link>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
-      {/* Collapsible Desktop Left Sidebar */}
+  // Full-bleed editorial landing page on `/` (no sidebar / command bar)
+  if (pathname === "/") {
+    return <>{children}</>;
+  }
+
+  return (
+    <div className="flex min-h-screen bg-[var(--rg-bg)] text-[var(--rg-text)]">
+      {/* Anchored Dark Mineral Charcoal Sidebar (Light & Dark Modes) */}
       <aside
         className={cn(
-          "sticky top-0 z-20 hidden h-screen shrink-0 flex-col justify-between border-r border-[var(--rg-border)] py-5 transition-[width] duration-200 ease-out lg:flex",
-          sidebarCollapsed ? "w-[72px]" : "w-[166px]"
+          "sticky top-0 z-20 hidden h-screen shrink-0 flex-col justify-between py-4 transition-[width] duration-150 lg:flex",
+          sidebarCollapsed ? "w-[60px]" : "w-[232px]"
         )}
-        style={{ backgroundColor: "var(--rg-sidebar-bg)" }}
+        style={{
+          backgroundColor: "var(--rg-sidebar)",
+          color: "var(--rg-sidebar-ink)",
+        }}
       >
-        {/* Separate edge toggle button apart from logo & text */}
-        <button
-          type="button"
-          onClick={toggleSidebarCollapsed}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!sidebarCollapsed}
-          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute -right-3.5 top-[56px] z-30 inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--rg-border-strong)] bg-[var(--rg-surface-solid)] text-[var(--rg-text-secondary)] shadow-xs transition-colors hover:border-[var(--rg-accent)] hover:text-[var(--rg-accent)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]"
-        >
-          {sidebarCollapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
-          ) : (
-            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
-          )}
-        </button>
-
-        <div>
-          <Link
-            href="/"
-            title="ResearchGrid"
-            className={cn(
-              "mb-7 flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]",
-              sidebarCollapsed ? "justify-center px-2" : "gap-2 px-3"
-            )}
-          >
-            <ResearchGridLogo
-              size={28}
-              className="text-[var(--rg-text-primary)]"
-            />
-            {!sidebarCollapsed ? (
-              <div className="min-w-0 leading-none">
-                <div className="whitespace-nowrap text-[14.5px] tracking-tight">
-                  <span className="font-semibold text-[var(--rg-text-primary)]">
-                    Research
-                  </span>
-                  <span className="font-normal text-[var(--rg-accent)]">
-                    Grid
-                  </span>
-                </div>
-                <div className="mt-1 whitespace-nowrap font-mono text-[7px] font-medium uppercase tracking-[0.12em] text-[var(--rg-text-tertiary)]">
-                  SCIENTIFIC PLATFORM
-                </div>
-              </div>
-            ) : null}
-          </Link>
-
-          {renderNavLinks("rg-sidebar-active", sidebarCollapsed)}
-        </div>
-
-        {/* Bottom neutral researcher profile */}
-        <div
-          className={cn(
-            "border-t border-[var(--rg-border)] pt-4",
-            sidebarCollapsed ? "flex flex-col items-center px-2" : "px-3"
-          )}
-        >
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <div
             className={cn(
-              "flex items-center",
-              sidebarCollapsed ? "justify-center" : "gap-2.5"
+              "mb-5 flex items-center",
+              sidebarCollapsed ? "justify-center px-2" : "justify-between px-4"
             )}
           >
-            <div
-              title="Researcher Workspace"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white shadow-xs"
-              style={{
-                background:
-                  "linear-gradient(135deg, var(--rg-accent) 0%, var(--rg-accent-cyan) 100%)",
-              }}
-              aria-hidden="true"
-            >
-              RG
-            </div>
+            <Link href="/" title="ResearchGrid" className="flex items-center gap-2.5">
+              <ResearchGridLogo size={22} className="text-white" />
+              {!sidebarCollapsed ? (
+                <span className="font-serif text-[18px] font-semibold tracking-tight text-white">
+                  ResearchGrid
+                </span>
+              ) : null}
+            </Link>
             {!sidebarCollapsed ? (
-              <div className="min-w-0">
-                <div className="truncate text-[12px] font-semibold leading-tight text-[var(--rg-text-primary)]">
-                  Researcher
-                </div>
-                <div className="truncate text-[10px] text-[var(--rg-text-secondary)]">
-                  Workspace
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={toggleSidebarCollapsed}
+                aria-label="Collapse sidebar"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-white/[0.08] hover:text-white"
+                style={{ color: "var(--rg-sidebar-muted)" }}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             ) : null}
           </div>
-          {!sidebarCollapsed ? (
-            <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--rg-text-secondary)] shadow-2xs">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
-              />
-              Online
+
+          {sidebarCollapsed ? (
+            <div className="mb-3 flex justify-center">
+              <button
+                type="button"
+                onClick={toggleSidebarCollapsed}
+                aria-label="Expand sidebar"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] hover:bg-white/[0.08] hover:text-white"
+                style={{ color: "var(--rg-sidebar-muted)" }}
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
-          ) : (
-            <span
-              title="Online"
-              aria-label="Online"
-              className="mt-2 h-2 w-2 rounded-full bg-emerald-500"
-            />
+          ) : null}
+
+          {renderNavLinks(sidebarCollapsed)}
+          {renderRecentSection(sidebarCollapsed)}
+        </div>
+
+        <div
+          className={cn(
+            "border-t pt-3",
+            sidebarCollapsed ? "flex justify-center px-2" : "px-4"
           )}
+          style={{ borderColor: "var(--rg-sidebar-divider)" }}
+        >
+          {renderApiIndicator(sidebarCollapsed)}
         </div>
       </aside>
 
-      {/* Mobile Navigation Drawer */}
-      <AnimatePresence>
-        {mobileOpen ? (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-[#080F24]/55 backdrop-blur-xs"
-              aria-hidden="true"
-              onClick={() => setMobileOpen(false)}
-            />
-            <motion.aside
-              initial={{ x: -240 }}
-              animate={{ x: 0 }}
-              exit={{ x: -240 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              aria-label="Mobile navigation"
-              className="relative z-10 flex w-[228px] flex-col justify-between border-r border-[var(--rg-border)] py-5"
-              style={{ backgroundColor: "var(--rg-sidebar-bg)" }}
+      {/* Mobile Slide-Over Dark Drawer */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/55"
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside
+            aria-label="Mobile navigation"
+            className="relative z-10 flex w-[252px] flex-col justify-between py-4"
+            style={{
+              backgroundColor: "var(--rg-sidebar)",
+              color: "var(--rg-sidebar-ink)",
+            }}
+          >
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mb-5 flex items-center justify-between px-4">
+                <Link
+                  href="/"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2.5"
+                >
+                  <ResearchGridLogo size={22} className="text-white" />
+                  <span className="font-serif text-[18px] font-semibold tracking-tight text-white">
+                    ResearchGrid
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={() => setMobileOpen(false)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] hover:bg-white/[0.08]"
+                  style={{ color: "var(--rg-sidebar-muted)" }}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              {renderNavLinks(false)}
+              {renderRecentSection(false)}
+            </div>
+            <div
+              className="border-t px-4 pt-3"
+              style={{ borderColor: "var(--rg-sidebar-divider)" }}
             >
-              <div>
-                <div className="mb-6 flex items-center justify-between px-4">
-                  <Link
-                    href="/"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2"
-                  >
-                    <ResearchGridLogo
-                      size={26}
-                      className="text-[var(--rg-text-primary)]"
-                    />
-                    <div className="leading-none">
-                      <div className="whitespace-nowrap text-[14px] tracking-tight">
-                        <span className="font-semibold text-[var(--rg-text-primary)]">
-                          Research
-                        </span>
-                        <span className="font-normal text-[var(--rg-accent)]">
-                          Grid
-                        </span>
-                      </div>
-                      <div className="mt-0.5 whitespace-nowrap font-mono text-[7px] font-medium uppercase tracking-[0.12em] text-[var(--rg-text-tertiary)]">
-                        SCIENTIFIC PLATFORM
-                      </div>
-                    </div>
-                  </Link>
-                  <button
-                    type="button"
-                    aria-label="Close navigation menu"
-                    onClick={() => setMobileOpen(false)}
-                    className="rounded-lg p-1.5 text-[var(--rg-text-secondary)] hover:bg-[var(--rg-surface-subtle)]"
-                  >
-                    <X className="h-4.5 w-4.5" strokeWidth={1.85} />
-                  </button>
-                </div>
-                {renderNavLinks("rg-mobile-active")}
-              </div>
-
-              <div className="border-t border-[var(--rg-border)] px-4 pt-3 text-[11px] text-[var(--rg-text-secondary)]">
-                Research Workspace
-              </div>
-            </motion.aside>
-          </div>
-        ) : null}
-      </AnimatePresence>
+              {renderApiIndicator(false)}
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       {/* Main Column */}
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        {/* Compact Top Navigation Bar (~66px preserved) */}
-        <header
-          className="sticky top-0 z-30 flex h-[66px] items-center justify-between gap-4 border-b border-[var(--rg-border)]/70 px-4 backdrop-blur-md sm:px-7 lg:px-9"
-          style={{ backgroundColor: "var(--rg-topbar-bg)" }}
-        >
-          {/* Left: Mobile toggle + Search pill with visible shortcut */}
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Flat Editorial Command Bar sitting directly on --rg-bg */}
+        <header className="sticky top-0 z-30 flex h-[56px] items-center justify-between gap-3 border-b border-[var(--rg-border)] bg-[var(--rg-bg)] px-4 lg:px-7">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] text-[var(--rg-text-primary)] shadow-2xs transition-colors hover:border-[var(--rg-accent)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)] lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[5px] border border-[var(--rg-border)] bg-[var(--rg-surface)] text-[var(--rg-text)] lg:hidden"
             >
-              <Menu className="h-5 w-5" strokeWidth={1.85} />
+              <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
-
-            <div className="relative w-full max-w-[460px]">
-              <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rg-text-secondary)]"
-                strokeWidth={1.9}
-                aria-hidden="true"
-              />
-              <label htmlFor="rg-global-search" className="sr-only">
-                Search Research Grid
-              </label>
-              <input
-                ref={searchInputRef}
-                id="rg-global-search"
-                type="search"
-                value={searchValue}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setSearchFocused(false)}
-                onChange={(e) => setSearchValue(e.target.value)}
-                placeholder="Search anything... (Ctrl + K)"
-                className="h-9 w-full rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] pl-10 pr-16 text-[13px] text-[var(--rg-text-primary)] shadow-2xs placeholder:text-[var(--rg-text-secondary)]/85 transition-all focus:border-[var(--rg-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--rg-accent-soft)]"
-              />
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-md border border-[var(--rg-border)] bg-[var(--rg-surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--rg-text-secondary)] sm:inline-block">
-                Ctrl K
-              </kbd>
-
-              <AnimatePresence>
-                {searchFocused && searchValue.trim().length > 0 ? (
-                  <motion.div
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.16 }}
-                    className="absolute left-0 right-0 top-11 rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface-solid)] p-3 text-xs text-[var(--rg-text-secondary)] shadow-lg"
-                  >
-                    Search across saved sessions, findings, and reports will
-                    appear once a research session is stored.
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
+            <span className="truncate font-serif text-[20px] font-semibold tracking-tight text-[var(--rg-text)]">
+              {routeTitle(pathname)}
+            </span>
           </div>
 
-          {/* Right: Notification, Theme Toggle, Profile Avatar */}
-          <div className="flex items-center gap-2.5">
-            <div ref={notifRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((prev) => !prev)}
-                aria-label="Notifications"
-                aria-expanded={notifOpen}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] text-[var(--rg-text-primary)] shadow-2xs transition-all duration-200 hover:-translate-y-px hover:border-[var(--rg-accent)] hover:text-[var(--rg-accent)] active:translate-y-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]"
-              >
-                <Bell className="h-[16px] w-[16px]" strokeWidth={1.9} aria-hidden="true" />
-              </button>
-
-              <AnimatePresence>
-                {notifOpen ? (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                    transition={{ duration: 0.16 }}
-                    className="absolute right-0 top-11 z-40 w-72 rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface-solid)] p-4 shadow-xl"
-                  >
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[var(--rg-text-primary)]">
-                        Notifications
-                      </span>
-                      <StatusBadge status="PENDING" label="0 unread" />
-                    </div>
-                    <p className="text-xs leading-relaxed text-[var(--rg-text-secondary)]">
-                      No workflow alerts yet. Updates from active research
-                      sessions will appear here.
-                    </p>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette"
+              className="hidden h-8 items-center gap-2 rounded-[5px] border border-[var(--rg-border)] bg-[var(--rg-surface)] px-2.5 text-xs text-[var(--rg-muted)] transition-colors hover:border-[var(--rg-border-strong)] sm:flex"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Search</span>
+              <kbd className="rounded border border-[var(--rg-border)] bg-[var(--rg-elevated)] px-1 font-mono text-[10px]">
+                Ctrl K
+              </kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Search"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[5px] border border-[var(--rg-border)] bg-[var(--rg-surface)] text-[var(--rg-muted)] sm:hidden"
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
 
             <ThemeToggle />
 
-            <div
-              title="Researcher Workspace"
-              aria-label="Researcher profile"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--rg-border-accent)] text-[11px] font-semibold text-white shadow-xs"
-              style={{
-                background:
-                  "linear-gradient(135deg, var(--rg-accent) 0%, var(--rg-accent-cyan) 100%)",
-              }}
-            >
-              RG
-            </div>
+            {pathname !== "/new" ? (
+              <Link
+                href="/new"
+                className="rg-btn-primary hidden h-8 items-center gap-1.5 px-3 text-xs font-medium sm:inline-flex"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                New Research
+              </Link>
+            ) : null}
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 pb-7 pt-3 sm:px-7 lg:px-9">
-          {children}
+        <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-7">
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0.72 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
+
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
     </div>
   );
 }

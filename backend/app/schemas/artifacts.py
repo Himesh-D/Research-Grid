@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -63,6 +63,18 @@ class DatasetProfile(CanonicalModel):
     sha256_hash: str | None = None
     row_count: int = Field(..., ge=0)
     col_count: int = Field(..., ge=0)
+    original_row_count: int | None = Field(default=None, ge=0)
+    original_col_count: int | None = Field(default=None, ge=0)
+    parsed_row_count: int | None = Field(default=None, ge=0)
+    parsed_col_count: int | None = Field(default=None, ge=0)
+    rows_removed: int = Field(default=0, ge=0)
+    cols_removed: int = Field(default=0, ge=0)
+    removed_columns: list[str] = Field(default_factory=list)
+    delimiter: str | None = None
+    decimal_separator: str | None = None
+    encoding: str | None = None
+    dataset_version: int = Field(default=1, ge=1)
+    column_mapping: dict[str, str] = Field(default_factory=dict)
     duplicate_row_count: int = Field(default=0, ge=0)
     columns: list[ColumnProfile] = Field(default_factory=list)
     sentinel_codes_detected: list[str] = Field(default_factory=list)
@@ -180,11 +192,12 @@ class LiteratureResult(CanonicalModel):
 
 
 class AnalysisPlan(CanonicalModel):
-    """Pre-registered statistical analysis plan bound to a hypothesis revision."""
+    """Planned statistical analysis plan bound to a hypothesis revision."""
 
     revision_number: int = Field(default=0, ge=0)
     methods: list[StatisticalMethodId] = Field(default_factory=list)
     alpha: float = Field(default=0.05, gt=0.0, lt=1.0)
+    alternative: Literal["two-sided", "greater", "less"] = "two-sided"
     rationale: str = ""
     assumptions_to_check: list[str] = Field(default_factory=list)
     is_exploratory: bool = False
@@ -196,6 +209,7 @@ class HypothesisSpec(CanonicalModel):
     revision_number: int = Field(default=0, ge=0)
     h0: str = Field(..., min_length=1, description="Null hypothesis statement.")
     h1: str = Field(..., min_length=1, description="Alternative hypothesis statement.")
+    alternative: Literal["two-sided", "greater", "less"] = "two-sided"
     independent_vars: list[str] = Field(default_factory=list)
     dependent_var: str | None = None
     confounders: list[str] = Field(default_factory=list)

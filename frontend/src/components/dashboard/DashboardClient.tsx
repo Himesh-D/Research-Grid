@@ -1,701 +1,395 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, Plus, LayoutGrid, FileText } from "lucide-react";
+import { ResearchTeamSection } from "@/components/agents/ResearchTeamSection";
+import { CommandCenterCharts } from "@/components/dashboard/CommandCenterCharts";
+import { AGENT_DEFINITIONS } from "@/lib/agents";
 import {
-  ArrowRight,
-  Play,
-  FlaskConical,
-  Crown,
-  BookOpen,
-  Database,
-  Lightbulb,
-  ShieldCheck,
-  FileText,
-  Plus,
-  Upload,
-  History,
-  X,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { OrbitalNucleus } from "@/components/dashboard/OrbitalNucleus";
-import { DashboardInsights } from "@/components/dashboard/DashboardInsights";
-import {
-  getPreviewAnimationSample,
-  useDashboardMetrics,
-  type DashboardMetricsData,
-} from "@/hooks/useDashboardMetrics";
-import type { AgentId } from "@/types/research";
+  listResearchSessions,
+  getResearchSession,
+  getSessionStatistics,
+} from "@/lib/api";
+import { reportHref, workspaceHref } from "@/lib/workspaceNav";
+import type {
+  SessionDetail,
+  SessionStatisticsResponse,
+  SessionSummary,
+} from "@/types/research";
 
-const STAGE_ICONS: Record<AgentId, LucideIcon> = {
-  research_lead: Crown,
-  literature: BookOpen,
-  data: Database,
-  hypothesis: Lightbulb,
-  experiment: FlaskConical,
-  critic: ShieldCheck,
-  report: FileText,
-};
-
-const FOLLOW_UP_PHRASES = [
-  "Ready for a new question?",
-  "Let\u2019s look at the evidence.",
-  "Every hypothesis begins with a clear question.",
-  "Precision starts with verifiable data.",
-  "Seven specialists, one coordinated workflow.",
-];
-
-const VISITOR_KEY = "rg-returning-visitor";
-const LAST_FOLLOWUP_KEY = "rg-last-followup";
-
-function getKolkataTimeGreeting(): string {
-  try {
-    const hourStr = new Intl.DateTimeFormat("en-US", {
-      timeZone: "Asia/Kolkata",
-      hour: "numeric",
-      hour12: false,
-    }).format(new Date());
-    const hour = Number.parseInt(hourStr, 10) % 24;
-    if (hour >= 5 && hour < 12) return "Good morning";
-    if (hour >= 12 && hour < 17) return "Good afternoon";
-    if (hour >= 17 && hour < 22) return "Good evening";
-    return "Working late";
-  } catch {
-    return "Good day";
-  }
-}
-
-function pickNextFollowUp(): string {
-  let last = "";
-  try {
-    last = window.localStorage.getItem(LAST_FOLLOWUP_KEY) ?? "";
-  } catch {
-    // Ignore storage access errors
-  }
-  const candidates = FOLLOW_UP_PHRASES.filter((p) => p !== last);
-  const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? FOLLOW_UP_PHRASES[0];
-  try {
-    window.localStorage.setItem(LAST_FOLLOWUP_KEY, chosen);
-  } catch {
-    // Ignore storage access errors
-  }
-  return chosen;
-}
-
-export function DashboardClient({
-  liveData,
-}: {
-  liveData?: Partial<DashboardMetricsData>;
-}) {
-  const isDev = process.env.NODE_ENV !== "production";
-  const [showPreviewSample, setShowPreviewSample] = useState(isDev);
-  const previewSample = useMemo(
-    () => (isDev ? getPreviewAnimationSample() : undefined),
-    [isDev]
-  );
-
-  const effectiveLiveData =
-    liveData ?? (isDev && showPreviewSample ? previewSample : undefined);
-  const isPreview = isDev && !liveData && showPreviewSample;
-  const metrics = useDashboardMetrics(effectiveLiveData);
-
-  const [demoOpen, setDemoOpen] = useState(false);
-  const [greetingLine, setGreetingLine] = useState<string | null>(null);
-
-  // Client-only Asia/Kolkata greeting to avoid SSR hydration mismatches & hero shift
-  useEffect(() => {
-    const timeGreeting = getKolkataTimeGreeting();
-    let isReturning = false;
-    try {
-      isReturning = window.localStorage.getItem(VISITOR_KEY) === "1";
-      window.localStorage.setItem(VISITOR_KEY, "1");
-    } catch {
-      // Ignore storage access errors
-    }
-    const followUp = pickNextFollowUp();
-    setGreetingLine(
-      isReturning
-        ? `${timeGreeting}, welcome back \u2014 ${followUp}`
-        : `${timeGreeting} \u2014 ${followUp}`
-    );
-  }, []);
-
-  const finding = metrics.latestFinding;
+function StatusLabel({ status }: { status: string }) {
+  const styles =
+    status === "COMPLETED"
+      ? {
+          bg: "var(--rg-status-completed-bg)",
+          border: "var(--rg-status-completed-border)",
+          text: "var(--rg-status-completed-text)",
+          label: "Completed",
+        }
+      : status === "COMPLETED_WITH_LIMITATIONS"
+        ? {
+            bg: "var(--rg-status-warning-bg)",
+            border: "var(--rg-status-warning-border)",
+            text: "var(--rg-status-warning-text)",
+            label: "With limitations",
+          }
+        : status === "RUNNING" || status === "PENDING"
+          ? {
+              bg: "var(--rg-status-running-bg)",
+              border: "var(--rg-status-running-border)",
+              text: "var(--rg-status-running-text)",
+              label: status === "RUNNING" ? "Running" : "Pending",
+            }
+          : status === "FAILED" || status === "INSUFFICIENT_DATA"
+            ? {
+                bg: "var(--rg-status-failed-bg)",
+                border: "var(--rg-status-failed-border)",
+                text: "var(--rg-status-failed-text)",
+                label: status === "INSUFFICIENT_DATA" ? "Insufficient data" : "Failed",
+              }
+            : {
+                bg: "var(--rg-status-pending-bg)",
+                border: "var(--rg-status-pending-border)",
+                text: "var(--rg-status-pending-text)",
+                label: "Ready",
+              };
 
   return (
-    <div className="space-y-4">
-      {/* ===================================================
-          1. COMPACT TWO-COLUMN HERO (Text Left, 3D Nucleus Right)
-          =================================================== */}
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-        className="relative grid min-h-[256px] grid-cols-1 items-center gap-6 overflow-visible py-2 md:grid-cols-[1.28fr_0.92fr] lg:min-h-[282px] lg:py-1"
-      >
-        {/* Left Column (~58%): Greeting, Heading, Subtitle, Actions */}
-        <div className="relative z-10 max-w-xl">
-          {/* Fixed-height greeting slot prevents hero layout shift on mount */}
-          <div className="flex min-h-[28px] items-center">
-            {greetingLine ? (
-              <p className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[var(--rg-text-secondary)]">
-                <span
-                  aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-[var(--rg-accent-cyan)]"
-                />
-                <span>{greetingLine}</span>
-              </p>
-            ) : (
-              <span className="sr-only">Research Grid Workspace</span>
-            )}
-          </div>
+    <span
+      className="inline-flex shrink-0 items-center rounded-[6px] border px-2 py-0.5 font-mono text-[10.5px] font-medium"
+      style={{
+        backgroundColor: styles.bg,
+        borderColor: styles.border,
+        color: styles.text,
+      }}
+    >
+      {styles.label}
+    </span>
+  );
+}
 
-          <h1 className="mt-3 text-[32px] font-bold leading-[1.12] tracking-[-0.03em] text-[var(--rg-text-primary)] sm:text-[40px] lg:text-[44px]">
-            Turn Your Research
-            <br />
-            Ideas into{" "}
-            <span className="rg-heading-gradient">Real Insights</span>
+export function DashboardClient() {
+  const [recentSessions, setRecentSessions] = useState<SessionSummary[]>([]);
+  const [latestDetail, setLatestDetail] = useState<SessionDetail | null>(null);
+  const [latestStats, setLatestStats] = useState<SessionStatisticsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    listResearchSessions({ limit: 50 })
+      .then(async (res) => {
+        if (!active) return;
+        setRecentSessions(res.items);
+        if (res.items.length > 0) {
+          const sid = res.items[0].session_id;
+          const [detail, stats] = await Promise.all([
+            getResearchSession(sid).catch(() => null),
+            getSessionStatistics(sid).catch(() => null),
+          ]);
+          if (active) {
+            setLatestDetail(detail);
+            setLatestStats(stats);
+          }
+        }
+      })
+      .catch(() => {
+        if (active) setRecentSessions([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const latestSession = recentSessions[0] ?? null;
+  const recentEvents = (latestDetail?.events ?? []).slice(-6).reverse();
+
+  return (
+    <div className="rg-stagger space-y-6">
+      {/* Compact Utility-First Workbench Header */}
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--rg-border)] pb-4">
+        <div>
+          <h1 className="rg-page-title text-[var(--rg-text)]">
+            Research Workbench
           </h1>
-
-          <p className="mt-3 max-w-[46ch] text-[14px] leading-[1.6] text-[var(--rg-text-secondary)] sm:text-[15px]">
-            Collaborate with 7 specialized AI agents to automate your scientific
-            research workflow.
+          <p className="mt-0.5 text-[13px] text-[var(--rg-muted)]">
+            Coordinate seven specialized agents from question to verified report.
           </p>
-
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Link
-              href="/new"
-              className="rg-btn-primary group inline-flex h-10 items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)] focus-visible:ring-offset-2"
-            >
-              Start New Research
-              <ArrowRight
-                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                strokeWidth={2.2}
-                aria-hidden="true"
-              />
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setDemoOpen(true)}
-              className="rg-btn-secondary inline-flex h-10 items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]"
-            >
-              <Play
-                className="h-3.5 w-3.5 fill-[var(--rg-accent)] text-[var(--rg-accent)] dark:fill-[var(--rg-accent-cyan)] dark:text-[var(--rg-accent-cyan)]"
-                aria-hidden="true"
-              />
-              Watch Demo
-            </button>
-          </div>
         </div>
 
-        {/* Right Column (~42%): Signature True 3D Orbital Nucleus (UNTOUCHED) */}
-        <div className="relative z-10 flex items-center justify-center md:justify-end md:pr-2 lg:pr-5">
-          <OrbitalNucleus />
-        </div>
-      </motion.section>
-
-      {/* ===================================================
-          2. UNDERSTATED STATEMENT LINE (Thin Rules Above & Below)
-          =================================================== */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.45, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
-        className="border-y border-[var(--rg-border)] py-3 text-center"
-      >
-        <p className="mx-auto max-w-3xl text-[12.5px] font-medium tracking-wide text-[var(--rg-text-secondary)]">
-          An AI-assisted research space where seven agents carry your question
-          from first reading to final report.
-        </p>
-      </motion.div>
-
-      {/* ===================================================
-          3. RESEARCH WORKFLOW CARD (7 Numbered Horizontal Nodes)
-          =================================================== */}
-      <motion.section
-        aria-labelledby="workflow-heading"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-        className="rg-surface-card rounded-xl px-6 py-4.5"
-      >
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2
-              id="workflow-heading"
-              className="text-[15.5px] font-semibold tracking-tight text-[var(--rg-text-primary)]"
-            >
-              Research Workflow
-            </h2>
-            <p className="mt-0.5 text-[12px] text-[var(--rg-text-secondary)]">
-              From idea to publication, powered by AI collaboration.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/workspace"
-            className="rg-btn-ghost group inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-semibold"
+            href="/new"
+            className="rg-btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-4 text-[13px] font-medium sm:min-h-[34px]"
           >
-            View Flow
-            <ArrowRight
-              className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New Research
+          </Link>
+          <Link
+            href={latestSession ? workspaceHref(latestSession.session_id) : "/workspace"}
+            className="rg-btn-secondary inline-flex min-h-[40px] items-center gap-1.5 px-3.5 text-[13px] font-medium sm:min-h-[34px]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            Open Workspace
           </Link>
         </div>
+      </header>
 
-        <div className="relative overflow-x-auto pb-1">
-          <div className="relative grid min-w-[650px] grid-cols-7 items-start">
-            {/* Horizontal connecting baseline */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-[7.14%] right-[7.14%] top-[22px] h-[1.5px] rounded-full"
-              style={{ backgroundColor: "var(--rg-wf-line)" }}
-            />
-
-            {metrics.stages.map((stage) => {
-              const Icon = STAGE_ICONS[stage.id];
-              const isRunning = stage.status === "RUNNING";
-              const isCompleted = stage.status === "COMPLETED";
-
-              return (
+      {/* Sleek Horizontal 7-Stage Workflow Strip (scrollable on mobile) */}
+      <section aria-label="Research workflow stages" className="overflow-x-auto pb-1">
+        <div className="flex min-w-[680px] snap-x items-center justify-between rounded-[8px] border border-[var(--rg-border)] bg-[var(--rg-surface)] px-4 py-3">
+          {AGENT_DEFINITIONS.map((agent, idx) => {
+            const st = latestDetail?.agent_statuses?.[agent.id];
+            const isDone = st === "COMPLETED";
+            const isRun = st === "RUNNING";
+            return (
+              <div key={agent.id} className="flex flex-1 snap-start items-center">
                 <Link
-                  key={stage.id}
-                  href="/workspace"
-                  title={`${stage.number} ${stage.stageName} (${stage.agentName}) — ${stage.status}`}
-                  className="group relative z-10 flex flex-col items-center px-1 text-center focus-visible:outline-none"
+                  href={latestSession ? workspaceHref(latestSession.session_id) : "/workspace"}
+                  className="flex items-center gap-2 rounded-[6px] px-1.5 py-1 transition-colors hover:bg-[var(--rg-elevated)]"
                 >
                   <span
-                    className="flex h-[44px] w-[44px] items-center justify-center rounded-full border transition-all duration-200 group-hover:-translate-y-0.5 group-hover:border-[var(--rg-accent)]"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border font-mono text-[10.5px] font-semibold tabular-nums"
                     style={
-                      isRunning
+                      isDone
                         ? {
-                            backgroundImage: "var(--rg-wf-lead-bg)",
-                            borderColor: "var(--rg-wf-lead-ring)",
-                            boxShadow: "var(--rg-wf-lead-glow)",
-                            color: "#FFFFFF",
+                            backgroundColor: "var(--rg-status-completed-bg)",
+                            borderColor: "var(--rg-status-completed-border)",
+                            color: "var(--rg-status-completed-text)",
                           }
-                        : isCompleted
+                        : isRun
                           ? {
-                              backgroundColor: "var(--rg-surface-solid)",
-                              borderColor: "var(--rg-accent-cyan)",
-                              color: "var(--rg-accent-cyan)",
-                              boxShadow: "0 1px 4px rgba(23, 35, 68, 0.06)",
+                              backgroundColor: "var(--rg-status-running-bg)",
+                              borderColor: "var(--rg-status-running-border)",
+                              color: "var(--rg-status-running-text)",
                             }
                           : {
-                              backgroundColor: "var(--rg-wf-node-bg)",
-                              borderColor: "var(--rg-wf-node-border)",
-                              color: "var(--rg-wf-node-fg)",
+                              backgroundColor: "var(--rg-elevated)",
+                              borderColor: "var(--rg-border)",
+                              color: "var(--rg-muted)",
                             }
                     }
                   >
-                    <Icon
-                      className="h-[18px] w-[18px]"
-                      strokeWidth={isRunning ? 2 : 1.8}
-                      aria-hidden="true"
-                    />
+                    {String(idx + 1).padStart(2, "0")}
                   </span>
-                  <span
-                    className={`mt-2 text-[11.5px] leading-tight transition-colors ${
-                      isRunning
-                        ? "font-semibold text-[var(--rg-text-primary)]"
-                        : "font-medium text-[var(--rg-text-primary)]/90 group-hover:text-[var(--rg-accent)]"
-                    }`}
-                  >
-                    <span className="font-mono text-[10px] text-[var(--rg-text-tertiary)]">
-                      {stage.number}{" "}
-                    </span>
-                    {stage.stageName}
-                  </span>
-                  <span className="mt-0.5 text-[10px] leading-tight text-[var(--rg-text-tertiary)]">
-                    {stage.agentName}
+                  <span className="whitespace-nowrap text-xs font-medium text-[var(--rg-text)]">
+                    {agent.shortName}
                   </span>
                 </Link>
-              );
-            })}
-          </div>
+                {idx < AGENT_DEFINITIONS.length - 1 ? (
+                  <div
+                    aria-hidden="true"
+                    className="mx-1 h-px flex-1 bg-[var(--rg-border)]"
+                  />
+                ) : null}
+              </div>
+            );
+          })}
         </div>
-      </motion.section>
+      </section>
 
-      {/* ===================================================
-          4. QUICK ACCESS (3 Equal-Width Cards)
-          =================================================== */}
-      <motion.section
-        aria-labelledby="quick-access-heading"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <div className="mb-2.5 flex items-center justify-between">
-          <h2
-            id="quick-access-heading"
-            className="text-[14.5px] font-semibold tracking-tight text-[var(--rg-text-primary)]"
-          >
-            Quick Access
-          </h2>
-          <Link
-            href="/workspace"
-            className="rg-btn-ghost group inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-semibold"
-          >
-            Explore More
-            <ArrowRight
-              className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          </Link>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Link
-            href="/new"
-            className="rg-surface-card rg-surface-card-interactive group flex min-h-[82px] items-center gap-3 rounded-xl px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]"
-          >
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--rg-border)] transition-transform duration-200 group-hover:scale-105"
-              style={{
-                backgroundColor: "var(--rg-qa-1-bg)",
-                color: "var(--rg-qa-1-fg)",
-              }}
-            >
-              <Plus className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-[13.5px] font-semibold text-[var(--rg-text-primary)]">
-                New Research
-              </div>
-              <div className="truncate text-[11.5px] text-[var(--rg-text-secondary)]">
-                Start a fresh research session.
-              </div>
-            </div>
-          </Link>
-
-          <Link
-            href="/new"
-            className="rg-surface-card rg-surface-card-interactive group flex min-h-[82px] items-center gap-3 rounded-xl px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]"
-          >
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--rg-border)] transition-transform duration-200 group-hover:scale-105"
-              style={{
-                backgroundColor: "var(--rg-qa-2-bg)",
-                color: "var(--rg-qa-2-fg)",
-              }}
-            >
-              <Upload className="h-[18px] w-[18px]" strokeWidth={2.1} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-[13.5px] font-semibold text-[var(--rg-text-primary)]">
-                Upload Dataset
-              </div>
-              <div className="truncate text-[11.5px] text-[var(--rg-text-secondary)]">
-                Use your own data.
-              </div>
-            </div>
-          </Link>
-
-          <Link
-            href="/reports"
-            className="rg-surface-card rg-surface-card-interactive group flex min-h-[82px] items-center gap-3 rounded-xl px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)]"
-          >
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--rg-border)] transition-transform duration-200 group-hover:scale-105"
-              style={{
-                backgroundColor: "var(--rg-qa-3-bg)",
-                color: "var(--rg-qa-3-fg)",
-              }}
-            >
-              <FileText className="h-[18px] w-[18px]" strokeWidth={2.1} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-[13.5px] font-semibold text-[var(--rg-text-primary)]">
-                View Reports
-              </div>
-              <div className="truncate text-[11.5px] text-[var(--rg-text-secondary)]">
-                Access past results.
-              </div>
-            </div>
-          </Link>
-        </div>
-      </motion.section>
-
-      {/* ===================================================
-          5. LATEST FINDING (Full-Width Panel)
-          =================================================== */}
-      <motion.section
+      {/* Primary Focal Point: Latest Finding (Editorial Abstract Card) */}
+      <section
         aria-labelledby="latest-finding-heading"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-        className="rounded-xl border border-[var(--rg-border)] bg-[var(--rg-surface)] p-6 shadow-[var(--rg-shadow-card)]"
+        className="rounded-[10px] border border-[var(--rg-border)] bg-[var(--rg-surface)] p-5 sm:p-6"
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="latest-finding-heading"
-            className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--rg-text-secondary)]"
+            className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--rg-muted)]"
           >
             Latest Finding
           </h2>
-          {finding ? (
-            <span className="rounded-lg border border-[var(--rg-status-completed-border)] bg-[var(--rg-status-completed-bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--rg-status-completed-text)]">
-              {finding.criticVerdict}
-            </span>
-          ) : null}
+          {latestSession ? <StatusLabel status={latestSession.status} /> : null}
         </div>
 
-        {finding ? (
+        {loading ? (
+          <div className="mt-3 h-16 animate-pulse rounded-[6px] bg-[var(--rg-elevated)]" />
+        ) : latestSession ? (
           <>
-            <p className="mt-3 line-clamp-2 text-[18px] font-medium leading-[1.4] text-[var(--rg-text-primary)]">
-              {finding.hypothesis}
+            <p className="rg-question-title mt-2.5 max-w-[70ch] text-[var(--rg-text)]">
+              {latestSession.research_question}
             </p>
 
-            <div className="mt-5 grid grid-cols-2 border-t border-[var(--rg-border)] pt-4 md:grid-cols-4">
-              <div className="border-b border-r border-[var(--rg-border)] pb-3 pr-3 md:border-b-0 md:pb-0 md:pr-4">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-text-tertiary)]">
-                  Test
+            <div className="mt-5 grid grid-cols-2 divide-y divide-[var(--rg-border)] border-t border-[var(--rg-border)] pt-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <div className="pb-3 pr-3 sm:pb-0 sm:pr-4">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-muted)]">
+                  Domain
                 </div>
-                <div className="mt-1 truncate font-mono text-[13px] font-medium text-[var(--rg-text-primary)]">
-                  {finding.statisticalTest}
-                </div>
-              </div>
-
-              <div className="border-b border-[var(--rg-border)] pb-3 pl-3 md:border-b-0 md:border-r md:px-4 md:pb-0">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-text-tertiary)]">
-                  p-value
-                </div>
-                <div className="mt-1 font-mono text-[13px] font-medium text-[var(--rg-text-primary)]">
-                  {finding.pValue !== null ? finding.pValue : "n/a"}
+                <div className="mt-1 text-sm font-medium text-[var(--rg-text)]">
+                  {latestSession.domain ?? "Unspecified"}
                 </div>
               </div>
-
-              <div className="border-r border-[var(--rg-border)] pr-3 pt-3 md:px-4 md:pt-0">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-text-tertiary)]">
-                  R&sup2;
+              <div className="pb-3 pl-3 sm:px-4 sm:pb-0">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-muted)]">
+                  Dataset
                 </div>
-                <div className="mt-1 font-mono text-[13px] font-medium text-[var(--rg-text-primary)]">
-                  {finding.effectSize
-                    ? finding.effectSize.replace(/^R²\s*=\s*/i, "")
-                    : "n/a"}
+                <div className="mt-1 truncate font-mono text-sm tabular-nums text-[var(--rg-text)]">
+                  {latestDetail?.dataset
+                    ? `${latestDetail.dataset.filename} (${latestDetail.dataset.row_count}×${latestDetail.dataset.col_count})`
+                    : "-"}
                 </div>
               </div>
-
-              <div className="pl-3 pt-3 md:pl-4 md:pt-0">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-text-tertiary)]">
-                  Sample
+              <div className="pr-3 pt-3 sm:px-4 sm:pt-0">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-muted)]">
+                  Revisions
                 </div>
-                <div className="mt-1 font-mono text-[13px] font-medium text-[var(--rg-text-primary)]">
-                  {finding.sampleSize !== null ? `n = ${finding.sampleSize}` : "n/a"}
+                <div className="mt-1 font-mono text-sm tabular-nums text-[var(--rg-text)]">
+                  {latestSession.revision_count}/{latestSession.max_revisions}
+                </div>
+              </div>
+              <div className="pl-3 pt-3 sm:pl-4 sm:pt-0">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--rg-muted)]">
+                  Critic Verdict
+                </div>
+                <div className="mt-1 font-mono text-sm text-[var(--rg-text)]">
+                  {latestDetail?.latest_critic_decision ?? "Pending"}
                 </div>
               </div>
             </div>
 
-            <div className="mt-4 flex justify-end">
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--rg-border)] pt-3.5">
+              {latestDetail?.has_report ? (
+                <Link
+                  href={reportHref(latestSession.session_id)}
+                  className="rg-btn-secondary inline-flex min-h-[36px] items-center gap-1.5 px-3 text-xs font-medium"
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Read Report
+                </Link>
+              ) : null}
               <Link
-                href={`/workspace?session=${encodeURIComponent(finding.sessionId)}`}
-                className="rg-btn-ghost group inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-semibold"
+                href={workspaceHref(latestSession.session_id)}
+                className="rg-btn-ghost inline-flex min-h-[36px] items-center gap-1 px-2.5 text-xs font-medium text-[var(--rg-accent)]"
               >
-                View session
-                <ArrowRight
-                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
+                Open Workspace
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
           </>
         ) : (
-          <p className="mt-3 text-[15px] font-medium text-[var(--rg-text-secondary)]">
-            No findings yet
+          <p className="mt-3 text-sm text-[var(--rg-muted)]">
+            No research sessions yet. Click <strong>New Research</strong> to begin.
           </p>
         )}
-      </motion.section>
+      </section>
 
-      {/* ===================================================
-          5. LOWER DASHBOARD: Recent Sessions + Observatory Quote Card
-          =================================================== */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="grid gap-4 lg:grid-cols-2"
-      >
-        {/* Left: Recent Sessions (Truthful Empty State) */}
+      {/* Proven Real-Data Scientific Charts */}
+      <CommandCenterCharts
+        sessions={recentSessions}
+        latestDetail={latestDetail}
+        latestStats={latestStats}
+      />
+
+      {/* Balanced Grid: Recent Sessions + Research Activity */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section
           aria-labelledby="recent-sessions-heading"
-          className="rg-surface-card flex min-h-[168px] flex-col rounded-xl px-6 py-4.5"
+          className="rounded-[10px] border border-[var(--rg-border)] bg-[var(--rg-surface)] p-5 lg:col-span-7"
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2
               id="recent-sessions-heading"
-              className="text-[14.5px] font-semibold tracking-tight text-[var(--rg-text-primary)]"
+              className="text-sm font-semibold tracking-tight text-[var(--rg-text)]"
             >
               Recent Sessions
             </h2>
             <Link
               href="/history"
-              className="rg-btn-ghost group inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-[12px] font-semibold"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--rg-muted)] hover:text-[var(--rg-text)]"
             >
-              View History
-              <ArrowRight
-                className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
+              View all
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="flex flex-1 items-center gap-4 rounded-xl border border-dashed border-[var(--rg-border-strong)] bg-[var(--rg-surface-subtle)] px-4 py-4">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] text-[var(--rg-accent-cyan)] shadow-2xs">
-              <History className="h-5 w-5" strokeWidth={1.85} aria-hidden="true" />
+          {recentSessions.length === 0 ? (
+            <div className="rounded-[8px] border border-dashed border-[var(--rg-border)] bg-[var(--rg-bg)] px-4 py-8 text-center text-xs text-[var(--rg-muted)]">
+              No persisted sessions found in SQLite.
             </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-[13px] font-semibold text-[var(--rg-text-primary)]">
-                No research sessions yet
-              </h3>
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--rg-text-secondary)]">
-                Your completed and active research sessions will appear here
-                once you start a study.
-              </p>
-            </div>
-            <Link
-              href="/new"
-              className="rg-btn-secondary inline-flex h-9 shrink-0 items-center rounded-xl px-3.5 text-[12px] font-semibold"
-            >
-              Start New
-            </Link>
-          </div>
-        </section>
-
-        {/* Right: Scientific Observatory Visual / Quote Card */}
-        <section
-          aria-label="Scientific Quote"
-          className="relative min-h-[168px] overflow-hidden rounded-xl border border-[var(--rg-border)] shadow-[var(--rg-shadow-card)]"
-        >
-          <Image
-            src="/images/observatory-light.jpg"
-            alt="Scientific astronomical observatory perched on a mountain ridge at twilight"
-            fill
-            sizes="(max-width: 1024px) 100vw, 50vw"
-            className="object-cover object-[50%_70%] dark:hidden"
-          />
-          <Image
-            src="/images/observatory-dark.jpg"
-            alt="Scientific astronomical observatory perched on a mountain ridge under a starry night sky"
-            fill
-            sizes="(max-width: 1024px) 100vw, 50vw"
-            className="hidden object-cover object-[50%_68%] dark:block"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(96deg, rgba(32, 42, 108, 0.62) 0%, rgba(32, 42, 108, 0.28) 54%, rgba(16, 26, 62, 0.02) 100%)",
-            }}
-          />
-
-          <div className="relative z-10 flex h-full flex-col justify-center px-7 py-5">
-            <span
-              aria-hidden="true"
-              className="font-serif text-[34px] leading-none text-white/85"
-            >
-              &ldquo;
-            </span>
-            <p className="mt-0.5 max-w-[24ch] text-[16.5px] font-medium leading-[1.35] tracking-tight text-white drop-shadow-xs">
-              Science is a collaborative journey of discovery.
-            </p>
-          </div>
-        </section>
-      </motion.div>
-
-      {/* ===================================================
-          6. THREE LOWER SCROLL-REVEALED GROUPS
-          =================================================== */}
-      <DashboardInsights
-        liveData={effectiveLiveData}
-        isDev={isDev}
-        isPreview={isPreview}
-        onTogglePreview={
-          isDev && !liveData
-            ? () => setShowPreviewSample((prev) => !prev)
-            : undefined
-        }
-      />
-
-      {/* ===================================================
-          Watch Demo Truthful Modal
-          =================================================== */}
-      <AnimatePresence>
-        {demoOpen ? (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="demo-dialog-title"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setDemoOpen(false)}
-              className="fixed inset-0 bg-[#080F24]/60 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 6 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 w-full max-w-md rounded-xl border border-[var(--rg-border-strong)] bg-[var(--rg-surface-solid)] p-6 shadow-xl"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-[var(--rg-accent-cyan)]">
-                    Workflow Tour
-                  </span>
-                  <h3
-                    id="demo-dialog-title"
-                    className="mt-1 text-[16px] font-semibold text-[var(--rg-text-primary)]"
-                  >
-                    Interactive Demo Preview
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDemoOpen(false)}
-                  aria-label="Close demo preview"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--rg-border)] text-[var(--rg-text-secondary)] transition-colors hover:border-[var(--rg-border-strong)] hover:bg-[var(--rg-surface-subtle)] active:scale-95"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.85} />
-                </button>
-              </div>
-              <p className="mt-3 text-[13.5px] leading-relaxed text-[var(--rg-text-secondary)]">
-                A recorded walkthrough is not attached yet. You can inspect the
-                live seven-stage research pipeline and node contracts directly
-                inside the Research Workspace.
-              </p>
-              <div className="mt-5 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setDemoOpen(false)}
-                  className="rg-btn-secondary inline-flex h-9 items-center rounded-xl px-3.5 text-[12.5px] font-medium"
-                >
-                  Close
-                </button>
+          ) : (
+            <div className="divide-y divide-[var(--rg-border)] border-t border-[var(--rg-border)]">
+              {recentSessions.map((session) => (
                 <Link
-                  href="/workspace"
-                  onClick={() => setDemoOpen(false)}
-                  className="rg-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-4 text-[12.5px] font-semibold text-white"
+                  key={session.session_id}
+                  href={workspaceHref(session.session_id)}
+                  className="flex min-h-[48px] items-center justify-between gap-3 py-3 transition-colors hover:bg-[var(--rg-elevated)]/50"
                 >
-                  Open Workspace
-                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-medium text-[var(--rg-text)]">
+                      {session.research_question}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[var(--rg-muted)]">
+                      <span>{session.domain ?? "Unspecified"}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Rev {session.revision_count}/{session.max_revisions}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{new Date(session.created_at).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                  <StatusLabel status={session.status} />
                 </Link>
-              </div>
-            </motion.div>
-          </div>
-        ) : null}
-      </AnimatePresence>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section
+          aria-labelledby="research-activity-heading"
+          className="rounded-[10px] border border-[var(--rg-border)] bg-[var(--rg-surface)] p-5 lg:col-span-5"
+        >
+          <h2
+            id="research-activity-heading"
+            className="mb-3 text-sm font-semibold tracking-tight text-[var(--rg-text)]"
+          >
+            Research Activity
+          </h2>
+
+          {recentEvents.length === 0 ? (
+            <div className="rounded-[8px] border border-dashed border-[var(--rg-border)] bg-[var(--rg-bg)] px-4 py-8 text-center text-xs text-[var(--rg-muted)]">
+              Execution events will appear here after launching a study.
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--rg-border)] border-t border-[var(--rg-border)]">
+              {recentEvents.map((ev) => (
+                <div key={ev.event_id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="font-mono text-[10.5px] font-medium tabular-nums text-[var(--rg-accent)]">
+                        #{ev.seq}
+                      </span>
+                      <span className="font-medium text-[var(--rg-text)]">
+                        {ev.event_type}
+                      </span>
+                      {ev.agent_id ? (
+                        <span className="font-mono text-[10.5px] text-[var(--rg-muted)]">
+                          {ev.agent_id}
+                        </span>
+                      ) : null}
+                    </div>
+                    {ev.summary ? (
+                      <p className="mt-0.5 line-clamp-1 text-[11.5px] text-[var(--rg-muted)]">
+                        {ev.summary}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-[var(--rg-muted)]">
+                    {new Date(ev.timestamp).toLocaleTimeString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Compact 7-Agent Roster */}
+      <ResearchTeamSection statuses={latestDetail?.agent_statuses} />
     </div>
   );
 }

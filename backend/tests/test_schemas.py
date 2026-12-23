@@ -57,14 +57,30 @@ class TestCanonicalEnums(unittest.TestCase):
     def test_status_enums_match_contract(self) -> None:
         self.assertEqual(
             {s.value for s in AgentStatus},
-            {"PENDING", "RUNNING", "COMPLETED", "FAILED", "REVISION_REQUIRED", "SKIPPED"},
+            {
+                "PENDING",
+                "RUNNING",
+                "DIAGNOSING",
+                "RECOVERING",
+                "RETRYING",
+                "COMPLETED",
+                "FAILED",
+                "REVISION_REQUIRED",
+                "SKIPPED",
+            },
         )
         self.assertEqual(
             {s.value for s in SessionStatus},
             {
                 "CREATED",
+                "QUEUED",
                 "PENDING",
                 "RUNNING",
+                "DIAGNOSING",
+                "RECOVERING",
+                "RETRYING",
+                "WAITING_FOR_USER",
+                "INTERRUPTED",
                 "COMPLETED",
                 "COMPLETED_WITH_LIMITATIONS",
                 "INSUFFICIENT_DATA",

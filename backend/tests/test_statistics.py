@@ -55,7 +55,11 @@ class TestDataPrepAndSynthetic(unittest.TestCase):
             raw.write_text("a,b\n1,10\n1,10\n-200,20\n3,30\n", encoding="utf-8")
             original_raw = raw.read_text(encoding="utf-8")
 
-            result = prepare_dataset(raw, cleaned_output_path=cleaned)
+            result = prepare_dataset(
+                raw,
+                cleaned_output_path=cleaned,
+                sentinel_values=[-200],
+            )
 
             self.assertEqual(raw.read_text(encoding="utf-8"), original_raw)
             self.assertTrue(cleaned.exists())

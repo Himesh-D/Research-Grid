@@ -11,6 +11,7 @@ from typing import Any
 
 import pandas as pd
 
+from app.graph.recovery import classify_exception
 from app.schemas import (
     AgentId,
     AgentStatus,
@@ -21,6 +22,7 @@ from app.schemas import (
     EventType,
     ExecutionEvent,
     ExperimentResult,
+    FailureRecord,
     RegressionMetrics,
     ReproducibilityMeta,
     ResearchState,
@@ -35,6 +37,7 @@ from app.services.statistics import (
     execute_statistical_method,
     get_library_versions,
 )
+from app.services.statistics.preflight import validate_method_preflight
 
 AGENT_ID = AgentId.EXPERIMENT
 
@@ -45,6 +48,7 @@ def _build_method_params(
     independent_vars: list[str],
     dependent_var: str | None,
     alpha: float,
+    alternative: str = "two-sided",
 ) -> dict[str, Any]:
     if method_id == StatisticalMethodId.DESCRIPTIVE_STATS:
         cols = [c for c in [*independent_vars, dependent_var] if c]
@@ -55,7 +59,12 @@ def _build_method_params(
     ):
         if not independent_vars or not dependent_var:
             raise MethodExecutionError(f"{method_id.value} requires 1 independent_var and dependent_var.")
-        return {"x": independent_vars[0], "y": dependent_var, "alpha": alpha}
+        return {
+            "x": independent_vars[0],
+            "y": dependent_var,
+            "alpha": alpha,
+            "alternative": alternative,
+        }
     if method_id in (
         StatisticalMethodId.OLS_REGRESSION,
         StatisticalMethodId.SIMPLE_LINEAR_REGRESSION,
@@ -141,21 +150,156 @@ def run_experiment(state: ResearchState) -> ResearchState:
 
     df = pd.read_csv(dataset_path)
     methods = list(latest_hyp.method_plan.methods) or [StatisticalMethodId.DESCRIPTIVE_STATS]
+    alternative = getattr(latest_hyp, "alternative", None) or getattr(
+        latest_hyp.method_plan, "alternative", "two-sided"
+    )
+    revision_adjustments: list[str] = []
+
+    # Respond meaningfully to prior Critic feedback on bounded revisions
+    if updated.revision_count > 0 and updated.critic_feedback:
+        latest_critic = updated.critic_feedback[-1]
+        issue_text = " ".join(
+            f"{i.code} {i.description} {i.suggested_fix or ''}" for i in latest_critic.issues
+        ).lower()
+        instr_text = (latest_critic.revision_instructions or "").lower()
+        combined = f"{issue_text} {instr_text}"
+
+        if (
+            ("confounder" in combined or "regression" in combined or "adjusted" in combined)
+            and latest_hyp.confounders
+            and latest_hyp.dependent_var
+            and StatisticalMethodId.MULTIPLE_LINEAR_REGRESSION not in methods
+        ):
+            valid_confounders = [
+                c for c in latest_hyp.confounders if c in df.columns and c not in latest_hyp.independent_vars
+            ]
+            if valid_confounders:
+                methods.append(StatisticalMethodId.MULTIPLE_LINEAR_REGRESSION)
+                revision_adjustments.append(
+                    f"Added adjusted multiple_linear_regression controlling for: {', '.join(valid_confounders)}."
+                )
+
+        if StatisticalMethodId.DESCRIPTIVE_STATS not in methods:
+            methods.append(StatisticalMethodId.DESCRIPTIVE_STATS)
+            revision_adjustments.append("Added descriptive_stats summary.")
+
     tests: list[StatisticalTestResult] = []
     assumptions: list[AssumptionCheck] = []
     reg_metrics: RegressionMetrics | None = None
     effect_sizes: dict[str, float | None] = {}
     conf_intervals: dict[str, ConfidenceInterval] = {}
     warnings: list[WarningRecord] = []
+    method_failures: list[FailureRecord] = []
 
     for method_id in methods:
+        indep = list(latest_hyp.independent_vars)
+        if method_id == StatisticalMethodId.MULTIPLE_LINEAR_REGRESSION and latest_hyp.confounders:
+            for conf in latest_hyp.confounders:
+                if conf in df.columns and conf not in indep:
+                    indep.append(conf)
         try:
             params = _build_method_params(
                 method_id,
-                independent_vars=latest_hyp.independent_vars,
+                independent_vars=indep,
                 dependent_var=latest_hyp.dependent_var,
                 alpha=latest_hyp.alpha,
+                alternative=alternative,
             )
+        except MethodExecutionError as exc:
+            fail_rec = classify_exception(
+                session_id=updated.session_id,
+                agent_id=AGENT_ID,
+                operation_id=f"params:{method_id.value}",
+                error_code="INVALID_METHOD_PARAMETERS",
+                message=str(exc),
+                exception_type=type(exc).__name__,
+                affected_method=method_id.value,
+                affected_columns=[c for c in [*indep, latest_hyp.dependent_var] if c],
+                attempt_number=updated.revision_count + 1,
+            )
+            method_failures.append(fail_rec)
+            warnings.append(
+                WarningRecord(
+                    agent_id=AGENT_ID,
+                    code="STATISTICAL_METHOD_FAILED",
+                    message=f"{method_id.value}: {exc}",
+                    severity=SeverityLevel.WARNING,
+                )
+            )
+            updated.execution_history.append(
+                ExecutionEvent(
+                    session_id=updated.session_id,
+                    agent_id=AGENT_ID,
+                    event_type=EventType.METHOD_VALIDATION_FAILED,
+                    status=AgentStatus.DIAGNOSING,
+                    summary=f"{method_id.value} parameter validation failed: {exc}",
+                    payload={
+                        "method_id": method_id.value,
+                        "category": fail_rec.category.value,
+                        "error_code": fail_rec.error_code,
+                        "exception_type": type(exc).__name__,
+                        "affected_columns": fail_rec.affected_columns,
+                    },
+                )
+            )
+            continue
+
+        # Deterministic preflight check before running statistical library calls
+        preflight = validate_method_preflight(method_id, df, params)
+        if not preflight.valid:
+            first_issue = preflight.issues[0]
+            fail_rec = classify_exception(
+                session_id=updated.session_id,
+                agent_id=AGENT_ID,
+                operation_id=f"preflight:{method_id.value}",
+                error_code=first_issue.error_code,
+                message=first_issue.message,
+                exception_type="PreflightValidationError",
+                affected_method=method_id.value,
+                affected_columns=first_issue.affected_columns,
+                expected_input=first_issue.expected_input,
+                actual_input=first_issue.actual_input,
+                attempt_number=updated.revision_count + 1,
+            )
+            # Preserve exact preflight root cause/category
+            fail_rec.category = first_issue.category
+            fail_rec.root_cause = first_issue.root_cause
+            method_failures.append(fail_rec)
+            warnings.append(
+                WarningRecord(
+                    agent_id=AGENT_ID,
+                    code=first_issue.error_code,
+                    message=f"{method_id.value}: {first_issue.message}",
+                    severity=SeverityLevel.WARNING,
+                    details={
+                        "method_id": method_id.value,
+                        "affected_columns": first_issue.affected_columns,
+                        "expected_input": first_issue.expected_input,
+                        "actual_input": first_issue.actual_input,
+                    },
+                )
+            )
+            updated.execution_history.append(
+                ExecutionEvent(
+                    session_id=updated.session_id,
+                    agent_id=AGENT_ID,
+                    event_type=EventType.METHOD_VALIDATION_FAILED,
+                    status=AgentStatus.DIAGNOSING,
+                    summary=f"{method_id.value} preflight failed: {first_issue.message}",
+                    payload={
+                        "method_id": method_id.value,
+                        "category": fail_rec.category.value,
+                        "error_code": fail_rec.error_code,
+                        "root_cause": fail_rec.root_cause,
+                        "affected_columns": fail_rec.affected_columns,
+                        "expected_input": fail_rec.expected_input,
+                        "actual_input": fail_rec.actual_input,
+                    },
+                )
+            )
+            continue
+
+        try:
             test_res, method_assumptions, method_reg = execute_statistical_method(
                 method_id, df, params
             )
@@ -169,22 +313,79 @@ def run_experiment(state: ResearchState) -> ResearchState:
                 )
             if test_res.confidence_interval is not None:
                 conf_intervals[method_id.value] = test_res.confidence_interval
-        except MethodExecutionError as exc:
+        except Exception as exc:
+            fail_rec = classify_exception(
+                session_id=updated.session_id,
+                agent_id=AGENT_ID,
+                operation_id=f"execute:{method_id.value}",
+                error_code="STATISTICAL_METHOD_FAILED",
+                message=str(exc),
+                exception_type=type(exc).__name__,
+                affected_method=method_id.value,
+                affected_columns=[c for c in [*indep, latest_hyp.dependent_var] if c],
+                attempt_number=updated.revision_count + 1,
+            )
+            method_failures.append(fail_rec)
             warnings.append(
                 WarningRecord(
                     agent_id=AGENT_ID,
                     code="STATISTICAL_METHOD_FAILED",
-                    message=f"{method_id.value}: {exc}",
+                    message=f"{method_id.value} ({type(exc).__name__}): {exc}",
                     severity=SeverityLevel.WARNING,
                 )
             )
+            updated.execution_history.append(
+                ExecutionEvent(
+                    session_id=updated.session_id,
+                    agent_id=AGENT_ID,
+                    event_type=EventType.METHOD_EXECUTION_FAILED,
+                    status=AgentStatus.DIAGNOSING,
+                    summary=f"{method_id.value} failed ({type(exc).__name__}): {exc}",
+                    payload={
+                        "method_id": method_id.value,
+                        "category": fail_rec.category.value,
+                        "error_code": fail_rec.error_code,
+                        "exception_type": type(exc).__name__,
+                        "affected_columns": fail_rec.affected_columns,
+                    },
+                )
+            )
+
+    if method_failures:
+        updated.failure_records.extend(method_failures)
 
     if not tests:
-        msg = "All planned statistical methods failed validation/execution."
+        detail_lines = "; ".join(
+            f"{f.affected_method}: {f.error_code} — {f.message}" for f in method_failures
+        )
+        msg = (
+            f"All planned statistical methods failed validation/execution. {detail_lines}"
+            if detail_lines
+            else "All planned statistical methods failed validation/execution."
+        )
         updated.agent_statuses[AGENT_ID] = AgentStatus.FAILED
         updated.warnings.extend(warnings)
         updated.errors.append(
-            ErrorRecord(agent_id=AGENT_ID, code="EXPERIMENT_ALL_METHODS_FAILED", message=msg)
+            ErrorRecord(
+                agent_id=AGENT_ID,
+                code="EXPERIMENT_ALL_METHODS_FAILED",
+                message=msg,
+                recoverable=any(f.retryable for f in method_failures),
+                details={
+                    "failed_methods": [
+                        {
+                            "method_id": f.affected_method,
+                            "category": f.category.value,
+                            "error_code": f.error_code,
+                            "exception_type": f.exception_type,
+                            "message": f.message,
+                            "root_cause": f.root_cause,
+                            "affected_columns": f.affected_columns,
+                        }
+                        for f in method_failures
+                    ]
+                },
+            )
         )
         updated.updated_at = utc_now_iso()
         updated.execution_history.append(
@@ -194,6 +395,10 @@ def run_experiment(state: ResearchState) -> ResearchState:
                 event_type=EventType.AGENT_FAILED,
                 status=AgentStatus.FAILED,
                 summary=msg,
+                payload={
+                    "failed_method_count": len(method_failures),
+                    "categories": sorted({f.category.value for f in method_failures}),
+                },
             )
         )
         return updated
@@ -221,7 +426,11 @@ def run_experiment(state: ResearchState) -> ResearchState:
         dataset_sha256=updated.reproducibility.dataset_sha256,
         column_names=list(df.columns),
         method_ids=[t.method_id.value for t in tests],
-        parameters={"alpha": latest_hyp.alpha},
+        parameters={
+            "alpha": latest_hyp.alpha,
+            "alternative": alternative,
+            "revision_adjustments": revision_adjustments,
+        },
         library_versions=get_library_versions(),
         is_synthetic=updated.reproducibility.is_synthetic,
         is_exploratory=latest_hyp.method_plan.is_exploratory,

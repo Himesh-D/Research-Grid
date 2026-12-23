@@ -1,30 +1,40 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Inter, IBM_Plex_Mono } from "next/font/google";
+import { DM_Sans, Source_Serif_4, IBM_Plex_Mono } from "next/font/google";
 import { MotionConfig } from "framer-motion";
 import "@xyflow/react/dist/style.css";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { AppShell } from "@/components/layout/AppShell";
 
-const inter = Inter({
+const dmSans = DM_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
   weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
+  display: "swap",
+});
+
+const sourceSerif4 = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-source-serif",
+  display: "swap",
 });
 
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   variable: "--font-ibm-plex-mono",
   display: "swap",
-  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: "Research Grid — Scientific Research Collaboration Platform",
+  title: {
+    default: "ResearchGrid: Archival Lab Workstation",
+    template: "%s | ResearchGrid",
+  },
   description:
-    "Agentic AI-powered scientific research automation and collaboration platform coordinated by seven specialized agents.",
+    "Authoritative multi-agent scientific research workstation coordinated by seven specialized agents with deterministic statistics and verified citations.",
 };
 
 const THEME_INIT_SCRIPT = `
@@ -48,8 +58,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${ibmPlexMono.variable}`}
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
+      className={`${dmSans.variable} ${sourceSerif4.variable} ${ibmPlexMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

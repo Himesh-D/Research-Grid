@@ -60,10 +60,17 @@ Mandatory scientific & security rules:
    unverified/fake DOIs, mismatched p-value vs. reject_null decisions, causal overclaims on
    observational data, missing experiment outputs, or untestable hypotheses.
 3. Check for:
-   - Statistical rigor (effect sizes, confidence intervals, assumption checks, sample size).
+   - Statistical rigor (effect sizes, confidence intervals, assumption checks relevant to the
+     chosen method, sample size reported proportionately—do NOT reject small datasets solely
+     by an arbitrary cutoff).
    - Proper p-value interpretation (never claim p-value is P(H0 is true) or that failing to
-     reject proves H0).
+     reject proves H0). Tiny nonzero p-values like 5.6e-14 are valid; do NOT treat scientific
+     notation as invalid.
    - Non-causal framing for observational datasets.
+   - A near-perfect correlation does NOT prove a dataset is invalid or synthetic. Distinguish
+     verified errors from potential data-quality concerns and note them proportionately.
+   - Use <DATASET_PROFILE> as the authoritative current dataset state; do NOT treat earlier
+     planning warnings as unresolved if <DATASET_PROFILE> shows the dataset is available.
    - Citation integrity (only verified `SRC_###` IDs).
 4. Choose the exact `CriticDecision`:
    - `APPROVED` — scientifically sound, no blocking issues.
@@ -304,8 +311,36 @@ def build_critic_user_prompt(
     )
     plan_json = state.research_plan.model_dump_json() if state.research_plan else "null"
     lit_json = state.literature_findings.model_dump_json() if state.literature_findings else "null"
+    dataset_profile_json = (
+        json.dumps(
+            {
+                "available": True,
+                "filename": state.dataset_profile.filename,
+                "source_type": state.dataset_profile.source_type.value,
+                "row_count": state.dataset_profile.row_count,
+                "col_count": state.dataset_profile.col_count,
+                "columns": [c.name for c in state.dataset_profile.columns],
+                "warnings": state.dataset_profile.warnings,
+            },
+            ensure_ascii=False,
+        )
+        if state.dataset_profile is not None
+        else json.dumps({"available": False}, ensure_ascii=False)
+    )
+    # Keep citation context bounded (avoid dumping full multi-paragraph abstracts into TPM-limited prompts)
     citations_json = json.dumps(
-        [c.model_dump() for c in state.verified_citations],
+        [
+            {
+                "source_id": c.source_id,
+                "title": c.title,
+                "authors": c.authors[:5],
+                "publication_year": c.publication_year,
+                "doi": c.doi,
+                "is_doi_verified": c.is_doi_verified,
+                "is_full_text": c.is_full_text,
+            }
+            for c in state.verified_citations
+        ],
         ensure_ascii=False,
     )
     rules_json = json.dumps(
@@ -322,6 +357,9 @@ def build_critic_user_prompt(
         "<VERIFIED_CITATIONS>\n"
         f"{citations_json}\n"
         "</VERIFIED_CITATIONS>\n\n"
+        "<DATASET_PROFILE>\n"
+        f"{dataset_profile_json}\n"
+        "</DATASET_PROFILE>\n\n"
         "<LATEST_HYPOTHESIS>\n"
         f"{latest_hyp}\n"
         "</LATEST_HYPOTHESIS>\n\n"

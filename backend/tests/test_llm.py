@@ -14,7 +14,6 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.schemas import AgentId, ResearchPlan  # noqa: E402
 from app.services.llm import (  # noqa: E402
-    AnthropicProvider,
     FailoverLLMProvider,
     GroqProvider,
     HTTPResponse,
@@ -23,8 +22,8 @@ from app.services.llm import (  # noqa: E402
     LLMConfigurationError,
     LLMSchemaValidationError,
     OllamaProvider,
-    OpenAIProvider,
     create_llm_client,
+    create_provider,
     extract_json_object,
     get_configured_providers_summary,
 )
@@ -41,7 +40,9 @@ VALID_PLAN_DICT = {
 }
 
 
-def _openai_body(content: str, prompt_tokens: int = 12, completion_tokens: int = 34) -> str:
+def _openai_compatible_body(
+    content: str, prompt_tokens: int = 12, completion_tokens: int = 34
+) -> str:
     return json.dumps(
         {
             "choices": [{"message": {"content": content}}],
@@ -50,15 +51,6 @@ def _openai_body(content: str, prompt_tokens: int = 12, completion_tokens: int =
                 "completion_tokens": completion_tokens,
                 "total_tokens": prompt_tokens + completion_tokens,
             },
-        }
-    )
-
-
-def _anthropic_body(text: str, input_tokens: int = 10, output_tokens: int = 20) -> str:
-    return json.dumps(
-        {
-            "content": [{"type": "text", "text": text}],
-            "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
         }
     )
 
@@ -77,12 +69,10 @@ class TestLLMConfigAndHelpers(unittest.TestCase):
     def test_from_env_matches_template_names(self) -> None:
         cfg = LLMConfig.from_env(
             {
-                "LLM_PROVIDER": "openai",
-                "LLM_FAILOVER_ORDER": "groq, anthropic, ollama",
+                "LLM_PROVIDER": "groq",
+                "LLM_FAILOVER_ORDER": "groq, ollama",
                 "GROQ_API_KEY": "test-groq-key",
                 "GROQ_MODEL": "groq-test-model",
-                "OPENAI_API_KEY": "test-openai-key",
-                "OPENAI_MODEL": "openai-test-model",
                 "OLLAMA_BASE_URL": "http://127.0.0.1:11434/",
                 "OLLAMA_MODEL": "local-test-model",
                 "LLM_TEMPERATURE": "0.1",
@@ -91,8 +81,8 @@ class TestLLMConfigAndHelpers(unittest.TestCase):
                 "LLM_MAX_RETRIES": "3",
             }
         )
-        self.assertEqual(cfg.primary_provider, "openai")
-        self.assertEqual(cfg.failover_order, ("groq", "anthropic", "ollama"))
+        self.assertEqual(cfg.primary_provider, "groq")
+        self.assertEqual(cfg.failover_order, ("groq", "ollama"))
         self.assertEqual(cfg.ollama_base_url, "http://127.0.0.1:11434")
         self.assertEqual(cfg.temperature, 0.1)
         self.assertEqual(cfg.max_tokens, 1024)
@@ -100,16 +90,16 @@ class TestLLMConfigAndHelpers(unittest.TestCase):
         self.assertEqual(cfg.max_retries, 3)
 
     def test_health_summary_never_exposes_secrets(self) -> None:
-        secret = "sk-SUPER-SECRET-TOKEN"
-        cfg = LLMConfig(openai_api_key=secret, openai_model="model-x")
+        secret = "gsk-SUPER-SECRET-TOKEN"
+        cfg = LLMConfig(groq_api_key=secret, groq_model="model-x")
         summary = get_configured_providers_summary(cfg)
         serialized = json.dumps(summary)
         self.assertNotIn(secret, serialized)
-        self.assertTrue(summary["openai"]["configured"])
-        self.assertFalse(summary["groq"]["configured"])
+        self.assertTrue(summary["groq"]["configured"])
+        self.assertEqual(set(summary.keys()), {"gemini", "groq", "ollama"})
 
     def test_extract_json_object_handles_code_fence(self) -> None:
-        raw = "```json\n{\"domain\": \"Education\"}\n```"
+        raw = '```json\n{"domain": "Education"}\n```'
         self.assertEqual(extract_json_object(raw), '{"domain": "Education"}')
 
 
@@ -120,30 +110,20 @@ class TestProviderAdapters(unittest.TestCase):
         with self.assertRaises(LLMConfigurationError):
             GroqProvider(api_key="test-key", model="")
         with self.assertRaises(LLMConfigurationError):
-            OpenAIProvider(api_key=" ", model="test-model")
-        with self.assertRaises(LLMConfigurationError):
-            AnthropicProvider(api_key=None, model="test-model")
-        with self.assertRaises(LLMConfigurationError):
             OllamaProvider(model="")
+        with self.assertRaises(LLMConfigurationError):
+            create_provider("openai")
+        with self.assertRaises(LLMConfigurationError):
+            create_provider("anthropic")
 
-    def test_all_four_providers_parse_structured_output_non_streaming(self) -> None:
+    def test_supported_providers_parse_structured_output_non_streaming(self) -> None:
         valid_json = json.dumps(VALID_PLAN_DICT)
 
         cases: list[tuple[str, Any, str]] = [
             (
                 "groq",
                 lambda fn: GroqProvider(api_key="k", model="m-groq", http_post=fn),
-                _openai_body(valid_json),
-            ),
-            (
-                "openai",
-                lambda fn: OpenAIProvider(api_key="k", model="m-openai", http_post=fn),
-                _openai_body(valid_json),
-            ),
-            (
-                "anthropic",
-                lambda fn: AnthropicProvider(api_key="k", model="m-anthropic", http_post=fn),
-                _anthropic_body(f"```json\n{valid_json}\n```"),
+                _openai_compatible_body(valid_json),
             ),
             (
                 "ollama",
@@ -184,7 +164,9 @@ class TestProviderAdapters(unittest.TestCase):
         responses = iter(
             [
                 HTTPResponse(status_code=429, body="rate limit"),
-                HTTPResponse(status_code=200, body=_openai_body(json.dumps(VALID_PLAN_DICT))),
+                HTTPResponse(
+                    status_code=200, body=_openai_compatible_body(json.dumps(VALID_PLAN_DICT))
+                ),
             ]
         )
         sleeps: list[float] = []
@@ -205,12 +187,12 @@ class TestProviderAdapters(unittest.TestCase):
 
     def test_retries_on_schema_error_then_raises(self) -> None:
         sleeps: list[float] = []
-        provider = OpenAIProvider(
+        provider = GroqProvider(
             api_key="k",
             model="m",
             max_retries=2,
             http_post=lambda u, h, p, t: HTTPResponse(
-                status_code=200, body=_openai_body('{"unexpected_field": 123}')
+                status_code=200, body=_openai_compatible_body('{"unexpected_field": 123}')
             ),
             sleep_fn=sleeps.append,
             backoff_base_s=0.1,
@@ -245,6 +227,9 @@ class TestProviderAdapters(unittest.TestCase):
         self.assertTrue(result.attempts[1].succeeded)
 
     def test_failover_raises_when_all_fail(self) -> None:
+        from app.services.llm import reset_provider_telemetry
+
+        reset_provider_telemetry()
         groq = GroqProvider(
             api_key="k",
             model="m-groq",
@@ -277,6 +262,51 @@ class TestProviderAdapters(unittest.TestCase):
             ),
         )
         self.assertEqual(client.provider_name, "ollama")
+
+    def test_groq_sends_user_agent_header(self) -> None:
+        captured_headers: list[dict[str, str]] = []
+
+        def fake_post(
+            url: str,
+            headers: dict[str, str],
+            payload: dict[str, Any],
+            timeout_s: float,
+        ) -> HTTPResponse:
+            captured_headers.append(headers)
+            return HTTPResponse(
+                status_code=200, body=_openai_compatible_body(json.dumps(VALID_PLAN_DICT))
+            )
+
+        provider = GroqProvider(api_key="k", model="m-groq", http_post=fake_post)
+        provider.generate_structured(
+            system_prompt="sys", user_prompt="usr", schema=ResearchPlan
+        )
+        self.assertIn("User-Agent", captured_headers[0])
+        self.assertTrue(captured_headers[0]["User-Agent"].startswith("ResearchGrid/"))
+
+    def test_cloudflare_1010_classified_distinctly_from_auth_error(self) -> None:
+        provider = GroqProvider(
+            api_key="k",
+            model="m-groq",
+            max_retries=0,
+            http_post=lambda u, h, p, t: HTTPResponse(status_code=403, body="error code: 1010"),
+        )
+        with self.assertRaises(LLMConfigurationError) as ctx:
+            provider.generate_structured(
+                system_prompt="sys", user_prompt="usr", schema=ResearchPlan
+            )
+        self.assertIn("1010", str(ctx.exception))
+        self.assertIn("gateway/WAF", str(ctx.exception))
+
+    def test_from_env_strips_surrounding_quotes(self) -> None:
+        cfg = LLMConfig.from_env(
+            {
+                "GROQ_MODEL": '"openai/gpt-oss-120b"',
+                "OLLAMA_MODEL": "'llama3.2:1b'",
+            }
+        )
+        self.assertEqual(cfg.groq_model, "openai/gpt-oss-120b")
+        self.assertEqual(cfg.ollama_model, "llama3.2:1b")
 
 
 if __name__ == "__main__":

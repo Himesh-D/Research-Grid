@@ -65,6 +65,30 @@ const STAGE_META: Record<
     borderColor: "var(--rg-status-running-border)",
     barColor: "var(--rg-accent)",
   },
+  DIAGNOSING: {
+    label: "Diagnosing",
+    dotColor: "var(--rg-status-warning-text)",
+    textColor: "var(--rg-status-warning-text)",
+    bgColor: "var(--rg-status-warning-bg)",
+    borderColor: "var(--rg-status-warning-border)",
+    barColor: "var(--rg-status-warning-text)",
+  },
+  RECOVERING: {
+    label: "Recovering",
+    dotColor: "var(--rg-status-warning-text)",
+    textColor: "var(--rg-status-warning-text)",
+    bgColor: "var(--rg-status-warning-bg)",
+    borderColor: "var(--rg-status-warning-border)",
+    barColor: "var(--rg-status-warning-text)",
+  },
+  RETRYING: {
+    label: "Retrying",
+    dotColor: "var(--rg-accent)",
+    textColor: "var(--rg-status-running-text)",
+    bgColor: "var(--rg-status-running-bg)",
+    borderColor: "var(--rg-status-running-border)",
+    barColor: "var(--rg-accent)",
+  },
   REVISION_REQUIRED: {
     label: "Requires Revision",
     dotColor: "var(--rg-status-warning-text)",
@@ -558,7 +582,7 @@ export function DashboardInsights({
   return (
     <div className="space-y-4 pt-1">
       {/* ===================================================
-          GROUP 1 — RESEARCH OVERVIEW
+          GROUP 1: RESEARCH OVERVIEW
           =================================================== */}
       <motion.section
         ref={overviewRef}
@@ -684,7 +708,7 @@ export function DashboardInsights({
       </motion.section>
 
       {/* ===================================================
-          GROUP 2 — RESEARCH STATUS
+          GROUP 2: RESEARCH STATUS
           =================================================== */}
       <motion.section
         ref={statusRef}
@@ -876,7 +900,7 @@ export function DashboardInsights({
       </motion.section>
 
       {/* ===================================================
-          GROUP 3 — RESEARCH ACTIVITY (Full Card Width)
+          GROUP 3: RESEARCH ACTIVITY (Full Card Width)
           =================================================== */}
       <motion.section
         ref={activityRef}

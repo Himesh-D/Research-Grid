@@ -14,7 +14,7 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       disabled={!mounted}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      title={isDark ? "Dark mode active — switch to light" : "Light mode active — switch to dark"}
+      title={isDark ? "Dark mode active (switch to light)" : "Light mode active (switch to dark)"}
       aria-pressed={isDark}
       className="relative inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border transition-all duration-200 hover:-translate-y-px hover:border-[var(--rg-accent)] active:translate-y-0 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
       style={{

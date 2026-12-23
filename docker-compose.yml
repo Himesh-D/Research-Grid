@@ -1,0 +1,29 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: research-grid-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/sqlite/research_platform.db
+      STORAGE_ROOT: /data/storage
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_PORT: "8000"
+    volumes:
+      - research_grid_sqlite:/data/sqlite
+      - research_grid_storage:/data/storage
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  research_grid_sqlite:
+  research_grid_storage:

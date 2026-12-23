@@ -60,10 +60,17 @@ def run_data(
         return updated
 
     try:
+        current_version = (
+            updated.dataset_profile.dataset_version + 1
+            if updated.dataset_profile and updated.preprocessing_history
+            else 1
+        )
         result = prepare_dataset(
             updated.dataset_ref,
             cleaned_output_path=cleaned_output_path,
             source_type=updated.dataset_source_type,
+            dataset_context=updated.user_context,
+            dataset_version=current_version,
         )
     except DatasetValidationError as exc:
         updated.agent_statuses[AGENT_ID] = AgentStatus.FAILED

@@ -18,8 +18,10 @@ import scipy
 from scipy import stats
 import statsmodels
 import statsmodels.api as sm
+from statsmodels.stats.diagnostic import het_breuschpagan
 from statsmodels.stats.oneway import anova_oneway
 from statsmodels.stats.outliers_influence import variance_inflation_factor
+from statsmodels.stats.stattools import durbin_watson
 
 from app.schemas import (
     AssumptionCheck,
@@ -67,6 +69,15 @@ def _require_numeric_cols(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     return sub
 
 
+def _normalize_alternative(raw: Any) -> str:
+    val = str(raw or "two-sided").strip().lower()
+    if val in ("greater", "positive", "one-sided-greater"):
+        return "greater"
+    if val in ("less", "negative", "one-sided-less"):
+        return "less"
+    return "two-sided"
+
+
 def _shapiro_check(values: np.ndarray, label: str) -> AssumptionCheck:
     sample = values[:5000] if len(values) > 5000 else values
     if len(sample) < 3:
@@ -78,13 +89,58 @@ def _shapiro_check(values: np.ndarray, label: str) -> AssumptionCheck:
         )
     stat, p_val = stats.shapiro(sample)
     p_clean = _finite(p_val)
+    if p_clean is None:
+        note = "Non-finite p-value; normality assessment inconclusive."
+    elif p_clean >= 0.05:
+        note = (
+            "Does not reject normality at alpha=0.05; "
+            "note that nonsignificance does not prove normality (especially in small samples)."
+        )
+    else:
+        note = "Evidence suggests departure from normality at alpha=0.05."
     return AssumptionCheck(
         name=f"normality_{label}",
         test_name="Shapiro-Wilk",
         statistic=_finite(stat),
         p_value=p_clean,
         passed=(p_clean >= 0.05) if p_clean is not None else None,
-        note="Assumes normality if p >= 0.05." if p_clean is not None else "Non-finite p-value.",
+        note=note,
+    )
+
+
+def _spearman_bootstrap_ci(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    alpha: float = 0.05,
+    n_resamples: int = 1000,
+    seed: int = 42,
+) -> tuple[ConfidenceInterval | None, str]:
+    """Deterministic percentile bootstrap CI for Spearman's rho."""
+    n = len(x)
+    if n < 5:
+        return None, "Sample size < 5; bootstrap CI unavailable."
+    rng = np.random.default_rng(seed)
+    boot_rhos: list[float] = []
+    for _ in range(n_resamples):
+        idx = rng.integers(0, n, size=n)
+        bx, by = x[idx], y[idx]
+        if np.unique(bx).size < 2 or np.unique(by).size < 2:
+            continue
+        r = _finite(stats.spearmanr(bx, by).statistic)
+        if r is not None:
+            boot_rhos.append(r)
+    if len(boot_rhos) < max(100, int(n_resamples * 0.2)):
+        return None, "Too many degenerate bootstrap resamples; CI unavailable."
+    arr = np.asarray(boot_rhos, dtype=float)
+    low = float(np.percentile(arr, 100.0 * (alpha / 2.0)))
+    high = float(np.percentile(arr, 100.0 * (1.0 - alpha / 2.0)))
+    note = f"Percentile bootstrap CI (seed={seed}, valid_resamples={len(boot_rhos)}/{n_resamples})."
+    if low == high:
+        note += " Degenerate interval due to exact/near-exact rank alignment."
+    return (
+        ConfidenceInterval(level=1.0 - alpha, lower=_finite(low), upper=_finite(high)),
+        note,
     )
 
 
@@ -125,9 +181,10 @@ def _run_pearson(
 ) -> tuple[StatisticalTestResult, list[AssumptionCheck], RegressionMetrics | None]:
     x_col, y_col = params["x"], params["y"]
     alpha = float(params.get("alpha", 0.05))
+    alternative = _normalize_alternative(params.get("alternative"))
     sub = _require_numeric_cols(df, [x_col, y_col])
     x, y = sub[x_col].to_numpy(dtype=float), sub[y_col].to_numpy(dtype=float)
-    res = stats.pearsonr(x, y)
+    res = stats.pearsonr(x, y, alternative=alternative)
     r_val = _finite(res.statistic)
     p_val = _finite(res.pvalue)
     ci_obj: ConfidenceInterval | None = None
@@ -136,7 +193,36 @@ def _run_pearson(
         ci_obj = ConfidenceInterval(
             level=1.0 - alpha, lower=_finite(ci.low), upper=_finite(ci.high)
         )
-    assumptions = [_shapiro_check(x, x_col), _shapiro_check(y, y_col)]
+    rho_check = _finite(stats.spearmanr(x, y).statistic)
+    lin_diff = (
+        abs(r_val - rho_check)
+        if (r_val is not None and rho_check is not None)
+        else None
+    )
+    assumptions = [
+        _shapiro_check(x, x_col),
+        _shapiro_check(y, y_col),
+        AssumptionCheck(
+            name="linearity_comparison",
+            test_name="Pearson vs Spearman delta",
+            statistic=_finite(lin_diff),
+            passed=(lin_diff <= 0.15) if lin_diff is not None else None,
+            note=(
+                f"|r - rho|={lin_diff:.4f}. Inspect scatterplot to verify linearity."
+                if lin_diff is not None
+                else "Could not compare Pearson and Spearman correlations."
+            ),
+        ),
+        AssumptionCheck(
+            name="independence",
+            test_name="Study-design review",
+            passed=None,
+            note="Not assessable from CSV alone; requires independent sampling design.",
+        ),
+    ]
+    warnings: list[str] = []
+    if p_val == 0.0:
+        warnings.append("Computed p-value underflowed to floating-point 0.0.")
     result = StatisticalTestResult(
         method_id=StatisticalMethodId.PEARSON_CORRELATION,
         variables=[x_col, y_col],
@@ -149,6 +235,11 @@ def _run_pearson(
         effect_size_name="r",
         effect_size_value=r_val,
         confidence_interval=ci_obj,
+        extra_metrics={
+            "alternative": alternative,
+            "spearman_rho_comparison": rho_check,
+        },
+        warnings=warnings,
     )
     return result, assumptions, None
 
@@ -158,10 +249,63 @@ def _run_spearman(
 ) -> tuple[StatisticalTestResult, list[AssumptionCheck], RegressionMetrics | None]:
     x_col, y_col = params["x"], params["y"]
     alpha = float(params.get("alpha", 0.05))
+    alternative = _normalize_alternative(params.get("alternative"))
     sub = _require_numeric_cols(df, [x_col, y_col])
-    res = stats.spearmanr(sub[x_col].to_numpy(dtype=float), sub[y_col].to_numpy(dtype=float))
+    x, y = sub[x_col].to_numpy(dtype=float), sub[y_col].to_numpy(dtype=float)
+    res = stats.spearmanr(x, y, alternative=alternative)
     rho = _finite(res.statistic)
     p_val = _finite(res.pvalue)
+    inference_method = "asymptotic"
+    warnings: list[str] = []
+
+    # For small samples with zero/underflowed asymptotic p-value, compute exact permutation p-value
+    if (p_val is None or p_val == 0.0) and len(sub) <= 200:
+        try:
+            def _stat_fn(a: np.ndarray, b: np.ndarray) -> float:
+                return float(stats.spearmanr(a, b).statistic)
+
+            perm = stats.permutation_test(
+                (x, y),
+                _stat_fn,
+                permutation_type="pairings",
+                alternative=alternative,
+                n_resamples=9999,
+                random_state=42,
+            )
+            perm_p = _finite(perm.pvalue)
+            if perm_p is not None and perm_p > 0.0:
+                p_val = perm_p
+                inference_method = "permutation (n_resamples=9999, seed=42)"
+                warnings.append(
+                    "Asymptotic p-value reached floating-point 0.0; reported reproducible permutation p-value."
+                )
+        except Exception:
+            warnings.append("Asymptotic p-value reached 0.0; permutation fallback unavailable.")
+
+    ci_obj, ci_note = _spearman_bootstrap_ci(x, y, alpha=alpha, n_resamples=1000, seed=42)
+    x_ties = int(len(x) - np.unique(x).size)
+    y_ties = int(len(y) - np.unique(y).size)
+    assumptions = [
+        AssumptionCheck(
+            name="tied_ranks",
+            test_name="Tie count inspection",
+            statistic=float(x_ties + y_ties),
+            passed=True if (x_ties + y_ties) == 0 else None,
+            note=f"Tied values: {x_col}={x_ties}, {y_col}={y_ties}.",
+        ),
+        AssumptionCheck(
+            name="monotonicity",
+            test_name="Rank-order review",
+            passed=None,
+            note="Inspect scatterplot to confirm monotonic trend across observed range.",
+        ),
+        AssumptionCheck(
+            name="independence",
+            test_name="Study-design review",
+            passed=None,
+            note="Not assessable from CSV alone; requires independent sampling design.",
+        ),
+    ]
     result = StatisticalTestResult(
         method_id=StatisticalMethodId.SPEARMAN_CORRELATION,
         variables=[x_col, y_col],
@@ -173,8 +317,17 @@ def _run_spearman(
         reject_null=(p_val < alpha) if p_val is not None else None,
         effect_size_name="rho",
         effect_size_value=rho,
+        confidence_interval=ci_obj,
+        extra_metrics={
+            "alternative": alternative,
+            "inference_method": inference_method,
+            "ci_note": ci_note,
+            "ties_x": x_ties,
+            "ties_y": y_ties,
+        },
+        warnings=warnings,
     )
-    return result, [], None
+    return result, assumptions, None
 
 
 def _run_ols(
@@ -208,6 +361,41 @@ def _run_ols(
 
     residuals = model.resid.to_numpy(dtype=float)
     assumptions = [_shapiro_check(residuals, "residuals")]
+    try:
+        bp_stat, bp_p, _, _ = het_breuschpagan(residuals, model.model.exog)
+        bp_p_clean = _finite(bp_p)
+        assumptions.append(
+            AssumptionCheck(
+                name="homoscedasticity_residuals",
+                test_name="Breusch-Pagan",
+                statistic=_finite(bp_stat),
+                p_value=bp_p_clean,
+                passed=(bp_p_clean >= 0.05) if bp_p_clean is not None else None,
+                note="Nonsignificant p >= 0.05 does not reject constant residual variance.",
+            )
+        )
+    except Exception:
+        assumptions.append(
+            AssumptionCheck(
+                name="homoscedasticity_residuals",
+                test_name="Breusch-Pagan",
+                passed=None,
+                note="Breusch-Pagan check could not be computed for this design.",
+            )
+        )
+    try:
+        dw_stat = _finite(durbin_watson(residuals))
+        assumptions.append(
+            AssumptionCheck(
+                name="autocorrelation_residuals",
+                test_name="Durbin-Watson",
+                statistic=dw_stat,
+                passed=(1.5 <= dw_stat <= 2.5) if dw_stat is not None else None,
+                note="Values near 2.0 suggest low lag-1 residual autocorrelation (row-order dependent).",
+            )
+        )
+    except Exception:
+        pass
 
     f_p = _finite(model.f_pvalue)
     reg_metrics = RegressionMetrics(

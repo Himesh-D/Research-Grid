@@ -1,6 +1,6 @@
 # Project Change Log (Mandatory Pre-Push Documentation)
 
-> **Rule ([rules.md Section 3](../rules.md#3-mandatory-change-documentation-before-pushing-mandatory--all-team-members)):** Every team member **must** add an entry below **before** pushing changes to GitHub. Pull requests without a matching change log entry should be returned for revision.
+> **Rule ([rules.md Section 3](rules.md#3-mandatory-change-documentation-before-pushing-mandatory--all-team-members)):** Every team member **must** add an entry below **before** pushing changes to GitHub. Pull requests without a matching change log entry should be returned for revision.
 
 ## Entry Template
 
@@ -19,6 +19,281 @@
 ---
 
 ## Entries
+
+### [main] - React Flow Refresh Fix, Dockerfile Dynamic Port & Final Pre-Push Verification
+- **Files Modified:**
+  - `frontend/src/components/workspace/AgentCollaborationGraph.tsx` (latched `hasSize` once container has valid dimensions, initialized `fitView()` only after `onInit` + `useNodesInitialized()`, ignored transient `0×0` ResizeObserver frames)
+  - `frontend/src/components/workspace/CommandCenterWorkspace.tsx` (removed `rg-fade-in` transform wrapper around graph canvas; cleared session GET cache when clicking in-page Refresh)
+  - `backend/Dockerfile` (updated `CMD` to `sh -c "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"` so Render/Railway/Fly.io dynamic `$PORT` works out of the box)
+  - `docs/changelog.md`, `docs/context.md`
+- **What Changed & Why:** Fixed the intermittent React Flow graph disappearance on page refresh/reload and made the backend Docker container compatible with cloud hosts that inject `$PORT`.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `backend/.venv/Scripts/python.exe -m pytest tests -q` (in `backend/`) -> `PASS` (`88 passed, 2 subtests passed in 13.42s`)
+  - `npx tsc --noEmit` (in `frontend/`) -> `PASS`
+  - `npm run lint` (`eslint src` in `frontend/`) -> `PASS`
+  - `npm run build` (`next build`, Turbopack, in `frontend/`) -> `PASS` (`11/11` static routes prerendered in `643ms`)
+  - Hardcoded secret scan -> `PASS` (0 matches)
+  - `docker compose build` / live cloud deploy -> `NOT_RUN` (ready for user deployment)
+- **Known Limitations / Follow-ups:** Original failed Air Quality session remains preserved in local SQLite (gitignored).
+- **What to Expect Next:** Deploy `backend/` using `backend/Dockerfile` on Render/Railway/Fly.io with a persistent `/data` volume, then point Vercel's `NEXT_PUBLIC_API_BASE_URL` to the backend URL.
+
+### [main] - Air Quality Root-Cause Fix, Self-Recovering Workflow, Diagnostics UI, Dropdown Visibility & History Reports Button
+- **Files Created / Modified:**
+  - Created: `backend/app/services/statistics/preflight.py`, `backend/app/graph/recovery.py`, `backend/tests/test_recovery_and_air_quality.py`
+  - Modified backend: `backend/app/schemas/{enums,envelopes,artifacts,state,__init__}.py`, `backend/app/services/statistics/data_prep.py`, `backend/app/agents/{data,experiment}.py`, `backend/app/graph/workflow.py`, `backend/app/database/{schema,repositories}.py`, `backend/app/api/sessions.py`, `backend/tests/{test_schemas,test_statistics}.py`
+  - Modified frontend: `frontend/src/types/research.ts`, `frontend/src/lib/api.ts`, `frontend/src/hooks/useSessionEvents.ts`, `frontend/src/components/ui/{SelectDropdown,StatusBadge}.tsx`, `frontend/src/components/dashboard/DashboardInsights.tsx`, `frontend/src/components/agents/AgentNode.tsx`, `frontend/src/components/workspace/{AgentCollaborationGraph,CommandCenterWorkspace}.tsx`, `frontend/src/app/history/page.tsx`
+- **What Changed & Why:**
+  - Investigated and reproduced failed Air Quality session `8958cc54-5894-48fa-a627-54de07019179`: `data_prep.py` parsed semicolon-separated `AirQualityUCI.csv` without European decimal comma conversion (`decimal=","`), left `T`, `C6H6(GT)`, `RH`, `AH` as string columns, did not drop 2 empty trailing unnamed columns or 114 completely empty rows, and did not sync cleaned dimensions back to SQLite `datasets` (`9471 × 17` vs `9358 × 17`). Both `spearman_correlation` and `multiple_linear_regression` threw `MethodExecutionError: Insufficient complete numeric observations (n=0, need >= 3).`
+  - Fixed `data_prep.py` with encoding, delimiter, decimal-comma detection & coercion, trailing empty column/row removal, provenance-scoped `-200` sentinel handling (never blindly stripping `-200` from arbitrary CSVs), and full original vs cleaned dimension tracking.
+  - Added deterministic `preflight.py` validator and lightweight `recovery.py` controller (no 8th LLM agent) with `ErrorCategory`, `FailureRecord`, `RecoveryAttempt`, `RecoveryBudget`, bounded retry limits, fingerprint loop prevention, and targeted `Experiment -> Data` / `Experiment -> Hypothesis` recovery routes without re-running `Literature`.
+  - Added backward-compatible SQLite migration v2 (`failure_records`, `recovery_attempts`), dataset dimension sync on checkpoint, and manual recovery endpoints (`POST /api/v1/sessions/{id}/retry`, `GET /api/v1/sessions/{id}/diagnostics`).
+  - Enhanced React Flow Workspace nodes/edges with `DIAGNOSING`/`RECOVERING`/`RETRYING` states, amber recovery arc (`Experiment -> Data`), `Diagnostics` inspector tab with copy-diagnostics action, Retry Failed Session & Diagnostics download buttons, and consistent original vs cleaned dataset dimensions.
+  - Improved visibility/contrast of every `SelectDropdown` across the app (opaque surface, stronger borders/ring, deeper elevation shadow, higher-contrast chevron) and added a smooth **Reports** button in the History page header navigating to `/reports`.
+- **Contracts / Env / Dependency Changes:** Backward-compatible additions to `AgentStatus`, `SessionStatus`, `EventType`, `DatasetProfile`, `ResearchState`, and SQLite migration v2 (`failure_records`, `recovery_attempts`). No new dependencies or env vars.
+- **Tests Executed:**
+  - `backend/.venv/Scripts/python.exe -m pytest tests -q` (in `backend/`) -> `PASS` (`88 passed, 2 subtests passed in 15.33s`)
+  - `npx tsc --noEmit` (in `frontend/`) -> `PASS`
+  - `npm run lint` (`eslint src` in `frontend/`) -> `PASS`
+  - `npm run build` (in `frontend/`) -> `PASS` (`11/11` static routes prerendered)
+  - Live LLM runs / interactive browser E2E -> `NOT_RUN` (local deterministic verification completed first to protect provider quotas)
+- **Known Limitations / Follow-ups:** Original failed session `8958cc54-5894-48fa-a627-54de07019179` is preserved untouched in SQLite for historical inspection; retrying it or running a new Air Quality session will use the fixed ingestion and recovery pipeline.
+- **What to Expect Next:** Run live end-to-end UCI verification (Student Performance, Wine Quality, Air Quality) when provider quotas allow, and perform the interactive browser walkthrough of the recovery flow.
+
+### [main] - Navigation Speed, Unique Page Titles, Em Dash Removal, UI Polish & Docs Organization
+- **Files Created / Modified:**
+  - Created route metadata layouts: `frontend/src/app/{dashboard,new,workspace,history,reports,settings}/layout.tsx`
+  - Modified: `frontend/src/app/layout.tsx` (`title.template`, `data-scroll-behavior="smooth"`), `frontend/src/app/page.tsx` (absolute title metadata)
+  - Modified: `frontend/next.config.mjs` (enabled `experimental.optimizePackageImports` for `lucide-react`, `framer-motion`, `recharts`)
+  - Modified: `frontend/src/lib/api.ts` (added short-TTL in-memory `cachedGet()` + in-flight deduplication and automatic `clearApiCache("/sessions")` on mutations)
+  - Modified: `frontend/src/components/layout/AppShell.tsx` (stopped refetching shell health/recent sessions on every route click; added `prefetch={true}` on nav links; crisp `0.14s` route transition starting at `opacity: 0.72`)
+  - Modified: `frontend/src/app/globals.css` (fast `0.16s-0.18s` `.rg-fade-in`/`.rg-fade-up`/`.rg-stagger`, `transform: none` end state, `:focus-visible` outlines, tactile button `:active` feedback, `prefers-reduced-motion` safe)
+  - Modified: `frontend/src/components/dashboard/{DashboardClient,DashboardInsights}.tsx`, `frontend/src/app/{history,reports,settings,new}/page.tsx`, `frontend/src/components/workspace/{CommandCenterWorkspace,AgentCollaborationGraph}.tsx`, `frontend/src/components/agents/AgentNode.tsx`, `frontend/src/components/landing/LandingPage.tsx`, `frontend/src/components/theme/ThemeToggle.tsx`, `frontend/src/lib/{agents,workspaceService,workspaceStats}.ts` (removed all em dashes across frontend source and added page-load stagger classes)
+  - Moved into `docs/`: `architecture.md`, `context.md`, `deep-research-report.md`, `design.md`, `phases.md`, `PRD.md`, `rules.md` (kept `README.md` and `AGENTS.md` at repo root)
+  - Updated: `README.md`, `AGENTS.md`, `docs/context.md`, `docs/changelog.md`
+- **What Changed & Why:** Eliminated click-to-render navigation lag, added unique `<title>` tags for every route, removed all em dashes from frontend source, refined focus/press micro-interactions, aligned docs with the current Gemini -> Groq -> Ollama & Next.js 16 architecture, and consolidated documentation files into `docs/`.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `npx eslint src` (in `frontend/`) -> `PASS`
+  - `npm run build` (in `frontend/`) -> `PASS` (`10/10` static routes prerendered, TypeScript clean)
+  - Backend pytest (unchanged since previous run) -> `NOT_RUN` in this UI/docs-only step (`83 passed` in prior run)
+- **Known Limitations / Follow-ups:** `AGENTS.md` remains at repository root so IDE automatic rule discovery continues working.
+- **What to Expect Next:** Reload `npm run dev` to confirm fast route transitions, unique browser tab titles, and updated docs structure.
+
+### [main] — Google Gemini Integration, Centralized Router & Multi-Provider Reliability
+- **Files Created / Modified:**
+  - Created: `backend/tests/test_gemini_router.py` (10 unit tests covering Gemini structured JSON, token extraction, error classification, cooldown routing, production Ollama exclusion, and secret-free `/health` summary)
+  - Modified: `backend/requirements.txt` (added `google-genai>=1.0.0`)
+  - Modified: `backend/app/services/llm/base.py` (extended `LLMConfig` with `APP_ENV`, `LLM_PRIMARY_PROVIDER`, `LLM_FALLBACK_PROVIDERS`, `GEMINI_*`, `GROQ_ENABLED`, `OLLAMA_ENABLED`, `LLM_MAX_CONCURRENT_REQUESTS`, `LLM_MAX_RETRY_DELAY_SECONDS`; kept legacy env keys backward compatible)
+  - Modified: `backend/app/services/llm/providers.py` (added `GeminiProvider` using official `google-genai` SDK; preserved Groq `User-Agent: ResearchGrid/1.0` and Cloudflare 1010 handling)
+  - Modified: `backend/app/services/llm/factory.py` (centralized `FailoverLLMProvider` router with thread-safe cooldowns, concurrency semaphore, measured token/request telemetry, and production Ollama default-off guard)
+  - Modified: `backend/app/services/llm/__init__.py` (exported `GeminiProvider`, `reset_provider_telemetry`)
+  - Modified: `.env.example` (Gemini primary → Groq secondary → Ollama local offline fallback)
+  - Modified: `frontend/src/lib/agents.ts`, `frontend/src/app/settings/page.tsx` (3-provider priority overview with state badges, model, cooldown, token telemetry, and cloud restriction notice)
+- **Contracts / Env / Dependency Changes:** Added `google-genai` dependency and additive `GEMINI_*` / routing env vars. Supported providers exclusively: `gemini`, `groq`, `ollama`.
+- **Tests Executed:** See final implementation report (pytest + tsc + eslint + build).
+- **Known Limitations:** Live Gemini API test requires user-supplied `GEMINI_API_KEY` in backend `.env`. Local Ollama daemon not running on `localhost:11434`.
+
+### [main] — Functional Correction, Live Multi-Agent Workspace & Scientific Validation
+- **Files Created / Modified:**
+  - Backend:
+    - Modified: `backend/app/schemas/artifacts.py` (added `alternative: Literal["two-sided", "greater", "less"] = "two-sided"` on `HypothesisSpec` and `AnalysisPlan`)
+    - Modified: `backend/app/schemas/state.py` (added optional `dataset_profile` to `create_initial_state`)
+    - Modified: `backend/app/services/statistics/registry.py` (directional `alternative` support, Pearson vs Spearman linearity delta & independence note, Spearman deterministic bootstrap 95% CI & permutation fallback for underflowed small-sample p-values, OLS Breusch-Pagan & Durbin-Watson diagnostics, accurate Shapiro-Wilk wording)
+    - Modified: `backend/app/agents/hypothesis.py` (aligned `alternative` with `h1` wording)
+    - Modified: `backend/app/agents/experiment.py` (passed `alternative`, added Critic-responsive adjusted `multiple_linear_regression` when confounders exist and `revision_adjustments` tracking)
+    - Modified: `backend/app/agents/critic.py` (injected live `DATASET_PROFILE`, proportionate small-sample & high-correlation reasoning, scientific-notation p-value awareness)
+    - Modified: `backend/app/services/reports/renderer.py` (scientific notation `_fmt_p` / `_fmt_num`, descriptive stats Markdown table, `alternative` display, non-pre-registered wording)
+    - Modified: `backend/app/graph/workflow.py` (thread-safe real-time event emission during parallel `literature` + `data`)
+    - Modified: `backend/app/api/sessions.py` (hydrated `dataset_profile` into `create_initial_state`, added `_START_LOCK` idempotency guard, returned `dataset`, `events`, `latest_critic_decision`, and `critic_reviews_count` on `GET /api/v1/sessions/{id}`)
+    - Created: `backend/tests/test_scientific_validation.py` (5 targeted regression tests)
+  - Frontend:
+    - Created: `frontend/src/lib/workspaceNav.ts` (shared session navigation + `formatScientificPValue`)
+    - Created: `frontend/src/components/workspace/AgentCollaborationGraph.tsx` (React Flow graph showing real LangGraph parallel `literature || data` and conditional Critic revision paths with 7 custom avatars)
+    - Created: `frontend/src/components/workspace/CommandCenterWorkspace.tsx` (unified command header, session selector, Launch Research button, collapsible Mission Overview, live graph, execution monitor, tailored scientific agent inspectors, deduplicated activity timeline)
+    - Modified: `frontend/src/types/research.ts` (added `SessionDatasetMeta`, hydrated `SessionDetail` fields)
+    - Modified: `frontend/src/hooks/useSessionEvents.ts` (reconciled SSE stream, skipped terminal subscriptions, added `reconnecting` state)
+    - Modified: `frontend/src/app/workspace/page.tsx` (URL `?sessionId=` as primary source of truth with validated session restoration)
+    - Modified: `frontend/src/app/new/page.tsx` (wired `Review research` to validate, upload CSV, create real backend session, and navigate directly to `/workspace?sessionId={id}` in ready-to-launch state)
+    - Modified: `frontend/src/app/reports/page.tsx` (added `Open Research Workspace` link)
+- **What Changed & Why:**
+  - Fixed empty Workspace root cause: `/workspace` lacked URL/session restoration and bolted `LiveSessionMonitor` above an empty static shell.
+  - Replaced fragmented New Research modal flow with unified `New Research → Review Research → Workspace (ready-to-launch) → Launch Research`.
+  - Fixed Research Lead receiving `dataset_profile=None`, fixed two-sided vs one-sided test mismatch, fixed `p=0.0000` display truncation, added Spearman bootstrap 95% CI, added method-specific diagnostics, rendered descriptive stats table, and improved Critic-driven revision effectiveness.
+- **Contracts / Env / Dependency Changes:** Additive optional fields only (`alternative` defaults to `"two-sided"`; `SessionDetail` adds optional `dataset`, `events`, `latest_critic_decision`, `critic_reviews_count`). No new dependencies.
+- **Tests Executed:**
+  - `backend\.venv\Scripts\python.exe -m pytest backend\tests -q` (run from `backend/`) → `PASS` (`71 passed, 1 warning, 2 subtests passed`)
+  - `npx tsc --noEmit` (in `frontend/`) → `PASS`
+  - `npm run lint` (in `frontend/`) → `PASS`
+  - `npm run build` (in `frontend/`) → running / see final report
+  - Interactive Browser E2E & 3 UCI raw CSV downloads/runs → `NOT_RUN` (no browser automation server/network access in this turn)
+- **Known Limitations / Follow-ups:**
+  - Historical session `4969f271-fec0-4c1e-a87a-02794612c727` was preserved untouched in SQLite.
+  - Local Ollama daemon not running on `localhost:11434`.
+  - Reference document upload (`POST /datasets/documents`) remains unimplemented on backend and is no longer called during Review Research.
+- **What to Expect Next:** Start FastAPI and Next.js locally, open `/workspace?sessionId=4969f271-fec0-4c1e-a87a-02794612c727` to verify full historical hydration, and run a new `s.csv` study via `/new` → Review Research → Launch Research.
+
+### [main] — Frontend UI/UX Refinement & 7 Custom Agent Avatars Ecosystem
+- **Files Created / Modified:**
+  - Created: `frontend/public/agents/{research-lead,literature,data,hypothesis,experiment,critic,report}.jpg` (7 original 3D-inspired matte vinyl figurine avatars)
+  - Created: `frontend/src/components/agents/AgentAvatar.tsx`
+  - Created: `frontend/src/components/agents/ResearchTeamSection.tsx`
+  - Created: `frontend/src/components/layout/CommandPalette.tsx`
+  - Modified: `frontend/src/lib/agents.ts` (extended centralized registry with nicknames, accents, avatar paths, alt text, personality, and Groq/Ollama-only `ACTIVE_PROVIDERS`)
+  - Modified: `frontend/src/components/agents/AgentNode.tsx` (avatar-enabled React Flow node with status dot)
+  - Modified: `frontend/src/components/workspace/LiveSessionMonitor.tsx` (Live Research Team strip + avatar attribution on outputs & SSE events)
+  - Modified: `frontend/src/components/layout/AppShell.tsx` (functional `Ctrl+K` Command Palette + live backend connectivity indicator)
+  - Modified: `frontend/src/components/dashboard/DashboardClient.tsx` ("Meet your research team" showcase section)
+  - Modified: `frontend/src/app/settings/page.tsx` (theme switcher, live `/api/v1/health` status, Groq & Ollama cards, security policy, About ResearchGrid)
+  - Modified: `frontend/src/app/globals.css` (reduced-motion-safe `rg-avatar-running` animation)
+  - Modified: `docs/changelog.md`
+- **What Changed & Why:** Implemented the premium UI/UX refinement and complete 7-agent custom miniature avatar ecosystem with zero new npm dependencies, zero backend contract changes, and zero hardcoded/fabricated research data.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `npm --prefix frontend run typecheck` → `PASS` (exit 0)
+  - `npm --prefix frontend run lint` → `PASS` (exit 0)
+  - `npm --prefix frontend run build` → `PASS` (exit 0; 8/8 routes prerendered in 2.4s)
+  - Browser visual screenshot check (light/dark × 5 viewports) → `NOT_RUN` (run locally in `npm run dev`)
+- **Known Limitations / Follow-ups:**
+  - Generated avatars are `.jpg` on pure white backgrounds inside clean rounded frames (consistent on both light & dark themes). Convert to transparent `.webp` later if full alpha cutouts are desired.
+  - `critic.jpg` faces slightly left-front; `experiment.jpg` has a gentle smile (refine edits skipped due to transient HTTP 503 capacity error on the image model).
+- **What to Expect Next:** Refresh `npm run dev` to inspect all 7 avatars, the `Ctrl+K` command palette, Dashboard team showcase, live Workspace team strip, and live Settings health check; then commit/push when ready.
+
+### [main] — Frontend Dependencies — Fix `xlsx` High Vulnerabilities & `THREE.Clock` Deprecation Warning
+- **Files Created / Modified:**
+  - Modified: `frontend/package.json`, `frontend/package-lock.json`
+  - Modified: `docs/changelog.md`
+- **What Changed & Why:** Upgraded `xlsx` from vulnerable `0.18.5` (Prototype Pollution & ReDoS, `GHSA-4r6h-8v6p-xvw6` / `GHSA-5pgg-2g8v-p4x9`) to SheetJS's official patched release (`0.20.3` from `cdn.sheetjs.com`), clearing all `npm audit` vulnerabilities. Pinned `three` to `0.182.0` to eliminate the `THREE.Clock` deprecation warning emitted by `@react-three/fiber` `9.8.2` under `three@0.188.0`.
+- **Contracts / Env / Dependency Changes:** `xlsx` → `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`, `three` → `0.182.0`.
+- **Tests Executed:**
+  - `npm --prefix frontend audit` (via install) → `PASS` (`0 vulnerabilities`)
+  - `npm --prefix frontend run typecheck` → `PASS` (exit 0)
+  - `npm --prefix frontend run lint` → `PASS` (exit 0)
+  - `npm --prefix frontend run build` → `PASS` (exit 0; 8/8 routes prerendered)
+- **Known Limitations / Follow-ups:** Can upgrade `three` again once `@react-three/fiber` migrates internally to `THREE.Timer`.
+- **What to Expect Next:** Restart `npm run dev` to confirm the `THREE.Clock` warning is gone, then commit/push when ready.
+
+### [main] — `DEPLOY-01`, `TEST-01`–`04` — Docker Packaging & Cross-Domain Validation / Resilience Suite
+- **Files Created / Modified:**
+  - Created: `backend/Dockerfile`, `backend/.dockerignore`, `docker-compose.yml`
+  - Created: `backend/tests/test_validation_resilience.py` (4 cross-domain & resilience tests)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Added containerization for the backend (`DEPLOY-01`) with a non-root user, persistent named volumes for SQLite and session-isolated storage, `/api/v1/health` healthcheck, and zero baked secrets. Added fixture-based cross-domain pipeline tests covering Education, Environment (sentinel `-200` replacement + raw preservation), Food Science (ANOVA + Kruskal-Wallis), and resilience/security (path traversal, bad extension, Groq `429` → Ollama failover, `404` envelope).
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `backend\.venv\Scripts\python.exe -m pytest backend/tests -v` → `PASS` (`63 passed, 1 warning, 2 subtests passed in 7.00s`)
+  - `docker compose build` → `NOT_RUN` (Docker build not executed inside sandbox)
+  - Live browser / Groq / OpenAlex run (`INTEGRATION-02`) → `NOT_RUN`
+- **Known Limitations / Follow-ups:** Verify `docker compose build` and run live UCI CSV datasets with real Groq + OpenAlex credentials outside the sandbox.
+- **What to Expect Next:** Review changes, run `git status` / `git push` when ready (changelog is up to date), and execute a live browser + Docker verification locally.
+
+### [main] — `ORCH-02` — Remove OpenAI & Anthropic LLM Adapters (Cost Control)
+- **Files Created / Modified:**
+  - Modified: `backend/app/services/llm/{__init__,base,providers,factory}.py`
+  - Modified: `backend/tests/test_llm.py`
+  - Modified: `.env.example`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Removed `OpenAIProvider`, `AnthropicProvider`, their `LLMConfig` env fields, factory entries, health summary keys, and `.env.example` placeholders to avoid high paid API costs. Retained `GroqProvider` and local `OllamaProvider` with failover.
+- **Contracts / Env / Dependency Changes:** `SUPPORTED_PROVIDERS` is now `("groq", "ollama")`; `OPENAI_*` and `ANTHROPIC_*` env vars are no longer read.
+- **Tests Executed:**
+  - `backend\.venv\Scripts\python.exe -m pytest backend/tests -v` → `PASS` (`59 passed, 1 warning, 2 subtests passed in 7.10s`)
+- **Known Limitations / Follow-ups:** Remove `OPENAI_*` and `ANTHROPIC_*` lines manually from local `.env` (not edited here to protect secrets).
+- **What to Expect Next:** Run live end-to-end tests (`INTEGRATION-02`) using Groq or local Ollama.
+
+### [main] — `UI-03`, `UI-04`, `UI-05` — Live Session Monitor, History & Reports Wiring
+- **Files Created / Modified:**
+  - Created: `frontend/src/components/workspace/LiveSessionMonitor.tsx`
+  - Modified: `frontend/src/app/workspace/page.tsx` (mounts `LiveSessionMonitor` when `?sessionId=` is present)
+  - Modified: `frontend/src/app/history/page.tsx` (wired to `listResearchSessions`, live filter, workspace/report links)
+  - Modified: `frontend/src/app/reports/page.tsx` (wired to `listResearchSessions`, `getSessionReport`, sanitized `<pre>` Markdown view, and `getReportExportUrl`)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Completed Phase 5 frontend wiring against the live FastAPI + SSE backend (`UI-03`–`05`). Zero mock records are displayed on `/history` or `/reports`, Markdown is rendered safely as plain text (no `dangerouslySetInnerHTML`), and `/workspace?sessionId=<id>` streams real-time SSE events and agent outputs alongside the existing local workspace tools.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `npm --prefix frontend run typecheck` → `PASS` (exit 0)
+  - `npm --prefix frontend run lint` → `PASS` (exit 0)
+  - `npm --prefix frontend run build` → `NOT_RUN`
+- **Known Limitations / Follow-ups:**
+  - Full live browser run (`INTEGRATION-02`) requires running both `uvicorn` (`:8000`) and `next dev` (`:3000`) with valid LLM credentials in `.env`.
+- **What to Expect Next:** Run **`INTEGRATION-02`** (live full-stack run), **`TEST-01`–`04`** (UCI datasets + resilience suite), and **`DEPLOY-01`** (`Dockerfile` + `docker-compose.yml`).
+
+### [main] — `UI-02`, `UI-03` — Live Session Payload Alignment, SSE Hook & Offline Font Fix
+- **Files Created / Modified:**
+  - Created: `frontend/src/hooks/useSessionEvents.ts`
+  - Modified: `frontend/src/lib/api.ts` (added `buildUserContext` so `createResearchSession` sends canonical `{ research_question, user_context, dataset_id }` to FastAPI)
+  - Modified: `frontend/src/app/layout.tsx` (removed `next/font/google` remote fetch in favor of local system fallback stack in `globals.css`)
+  - Modified: `phases.md`, `docs/changelog.md`
+- **What Changed & Why:** Removed offline `fonts.gstatic.com` dev warnings, created the typed SSE consumer hook (`useSessionEvents`) with `event_id` deduplication, live `agentStatuses` map, and clean terminal close, and aligned `createResearchSession` in `api.ts` with FastAPI's exact `POST /api/v1/sessions` contract so `/new` submits cleanly without backend changes.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `npm --prefix frontend run typecheck` → `PASS` (exit 0)
+  - `npm --prefix frontend run lint` → `PASS` (exit 0)
+- **Known Limitations / Follow-ups:**
+  - `uploadReferenceDocument` targets `/datasets/documents` (not yet implemented on backend; only runs if user attaches PDF/DOCX/TXT reference docs).
+  - `useSessionEvents` needs to be mounted inside `/workspace` alongside the live viewers & Markdown export (`UI-04`).
+- **What to Expect Next:** Wire `/workspace` viewers + React Flow to `useSessionEvents`, `/outputs/{agent_id}`, `/statistics`, `/report`, and `/report/export?format=md` (`UI-04`), then `/history` & `/reports` (`UI-05`).
+
+### [main] — `FOUNDATION-04`, `UI-01` — Frontend Typecheck Cleared & Typed `/api/v1` API Client Aligned
+- **Files Created / Modified:**
+  - Modified: `frontend/src/types/research.ts`
+  - Modified: `frontend/src/lib/api.ts`
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Verified the prior `framer-motion` `TS7016` error is resolved (`tsc --noEmit` now passes cleanly). Added canonical backend-aligned TypeScript interfaces (`SseWorkflowEvent`, `HealthResponse`, `SessionSummary`, `SessionDetail`, `SessionListResponse`, `AgentOutputResponse`, `SessionStatisticsResponse`, `SessionReportResponse`, `DatasetPreviewResponse`) and typed REST/URL helpers in `frontend/src/lib/api.ts` (`checkBackendHealth`, `previewDataset`, `listResearchSessions`, `getResearchSession`, `getAgentOutput`, `getSessionStatistics`, `getSessionReport`, `getReportExportUrl`, `getSessionEventsUrl`). Kept existing request helpers backward-compatible.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `npm --prefix frontend run typecheck` → `PASS` (exit 0)
+  - `npm --prefix frontend run lint` → `PASS` (exit 0)
+  - `npm --prefix frontend run build` → `NOT_RUN` (deferred to full UI integration verification)
+- **Known Limitations / Follow-ups:**
+  - Existing `CreateSessionRequest` in `api.ts` still carries extra UI metadata fields that will be trimmed/mapped cleanly in `UI-02`.
+- **What to Expect Next:** Implement `UI-02` (connect `/new` to live dataset upload/synthetic + session start) and `UI-03` (SSE consumer hook + live React Flow status updates).
+
+### [main] — `API-01`–`03`, `SSE-01`, `INTEGRATION-01` — FastAPI REST API & SSE Event Streaming
+- **Files Created / Modified:**
+  - Created: `backend/app/core/{__init__,config,errors}.py`
+  - Created: `backend/app/api/{__init__,datasets,sessions,events}.py`
+  - Created: `backend/app/main.py`
+  - Created: `backend/tests/test_api.py` (4 integration tests)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the full FastAPI REST and SSE layer matching `architecture.md` Sections 11 and 12: environment-driven config (`AppSettings`), canonical error envelope (`{ error: { code, message, details } }`), CORS, `lifespan` SQLite shutdown hook, `/api/v1/health`, CSV upload / synthetic generation / preview endpoints, session lifecycle with background `ResearchWorkflow` execution, `409` duplicate-start protection, per-agent output/statistics/report/Markdown export endpoints, and SSE streaming with monotonic `seq` + `Last-Event-ID` replay.
+- **Contracts / Env / Dependency Changes:** Uses existing `.env.example` keys and `backend/requirements.txt` (`fastapi 0.168.4`, `uvicorn 0.58.0`). No new packages added.
+- **Tests Executed:**
+  - `backend\.venv\Scripts\python.exe -m pytest backend/tests -v` → `PASS` (`59 passed, 1 warning, 4 subtests passed in 6.44s`)
+- **Known Limitations / Follow-ups:**
+  - `test_api.py` uses fake LLM/literature clients; live provider tests require valid credentials in `.env`.
+  - Starlette emits a non-blocking deprecation notice recommending `httpx2` for `TestClient`.
+  - `FOUNDATION-04` (`framer-motion` `TS7016`) remains open on the frontend.
+- **What to Expect Next:** Resolve `FOUNDATION-04` on the frontend, then wire `UI-01`–`05` to the live FastAPI + SSE backend (`INTEGRATION-02`).
+
+### [main] — Backend Virtual Environment (`backend/.venv`) & Docs Sync
+- **Files Created / Modified:**
+  - Created: `backend/requirements.txt` (and local gitignored `backend/.venv/`)
+  - Modified: `architecture.md`, `backend/README.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Created a project-local Python 3.14.6 virtual environment at `backend/.venv` (already ignored by `.gitignore`), added `backend/requirements.txt`, installed `fastapi 0.168.4`, `uvicorn 0.58.0`, `pydantic 2.14.4`, `pandas 3.1.2`, `numpy 2.5.5`, `scipy 1.18.1`, `statsmodels 0.15.0`, `httpx 0.29.0`, `python-dotenv 1.2.4`, `python-multipart 0.0.37`, and `pytest 9.2.0`. Synced `architecture.md`, `backend/README.md`, and `context.md` to reflect the venv setup, `DB-01` stdlib `sqlite3` choice, `ORCH-06` `ThreadPoolExecutor` orchestrator, and current implemented layout.
+- **Contracts / Env / Dependency Changes:** Added `backend/requirements.txt`.
+- **Tests Executed:**
+  - `backend\.venv\Scripts\python.exe -m pytest backend/tests -v` → `PASS` (`55 passed, 4 subtests passed in 23.64s`)
+- **Known Limitations / Follow-ups:**
+  - `API-01`–`03` and `SSE-01` (FastAPI endpoints & SSE streaming) are not yet implemented.
+  - `FOUNDATION-04` (`framer-motion` `TS7016`) remains open on the frontend.
+- **What to Expect Next:** Implement `API-01`–`03` and `SSE-01` inside `backend/.venv` to expose the workflow, SQLite DB, and storage over HTTP + SSE.
+
+### [main] — `ORCH-06`, `DB-01`, `DB-02` — Workflow Orchestrator, SQLite Persistence & Local File Storage
+- **Files Created / Modified:**
+  - Created: `backend/app/graph/{__init__,routing,workflow}.py`
+  - Created: `backend/app/database/{__init__,schema,connection,repositories}.py`
+  - Created: `backend/app/services/storage/{__init__,service}.py`
+  - Created: `backend/tests/{test_graph,test_database_storage}.py` (11 new tests)
+  - Modified: `backend/app/agents/__init__.py` (exported all 7 `run_*` agent entrypoints)
+  - Modified: `backend/app/database/repositories.py` (fixed `INSERT OR IGNORE` idempotent `seq` lookup using `cur.rowcount`)
+  - Modified: `phases.md`, `context.md`, `docs/changelog.md`
+- **What Changed & Why:** Implemented the runnable 7-agent workflow orchestrator (`ORCH-06`) using stdlib `concurrent.futures.ThreadPoolExecutor` for parallel `literature` + `data` execution with deterministic barrier merge, bounded Critic revision loops (`max_revisions = 2`), limited-report fallback, and optional `event_callback` / `checkpoint_callback` hooks. Implemented the 9-table SQLite repository layer (`DB-01`) using stdlib `sqlite3` with WAL mode, `PRAGMA foreign_keys = ON`, parameterized queries, atomic `save_state_checkpoint`, and `workflow_events` monotonic `seq` + `Last-Event-ID` replay. Implemented session-isolated local file storage (`DB-02`) with canonical path-traversal blocking, extension allowlist (`.csv`/`.md`), size limit enforcement, and SHA-256 hashing.
+- **Contracts / Env / Dependency Changes:** Zero new packages installed; uses stdlib `sqlite3`, `concurrent.futures`, `hashlib`, `pathlib`. Note: `fastapi` and `langgraph` are not yet installed in the local Python 3.14.6 environment.
+- **Tests Executed:**
+  - `C:\Users\HIMESH\AppData\Local\Python\bin\python.exe -m unittest discover -s backend/tests -v` → `PASS` (55/55 tests passed in 0.606s)
+- **Known Limitations / Follow-ups:**
+  - `API-01`–`03` and `SSE-01` (FastAPI endpoints & SSE streaming) are not yet implemented.
+  - `FOUNDATION-04` (`framer-motion` `TS7016`) remains open on the frontend.
+- **What to Expect Next:** Install `fastapi` (and optionally `pytest`) locally, then build `API-01`–`03` and `SSE-01` to expose the workflow, SQLite DB, and storage over HTTP + SSE.
 
 ### [main] — Docs Cleanup — Remove Team Protocol/Names & Split Tasks into Backend / Frontend
 - **Files Created / Modified / Deleted:**

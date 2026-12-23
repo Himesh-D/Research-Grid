@@ -208,7 +208,7 @@ export function deriveReportFromState(
 
   const limitations = [
     ...(session.mode === "example"
-      ? ["Example data only (n = 15) — for workspace demonstration, not scientific inference."]
+      ? ["Example data only (n = 15): for workspace demonstration, not scientific inference."]
       : []),
     "Observational design cannot establish causal effects.",
     ...(session.experiments.some((e) => e.hasAssumptionFailure)
@@ -466,7 +466,7 @@ export function getExampleWorkspaceSession(): WorkspaceSessionData {
         status: "done",
         inputs: ["All upstream outputs"],
         outputs: ["Conclusions", "Effect size chart", "Exports"],
-        warnings: ["Example data only — not real-world evidence."],
+        warnings: ["Example data only: not real-world evidence."],
       },
     },
     plan: {

@@ -96,11 +96,13 @@ class LiteratureClient:
         *,
         http_get: HTTPGetFn | None = None,
         openalex_email: str | None = None,
+        openalex_api_key: str | None = None,
         crossref_mailto: str | None = None,
         timeout_s: float = 15.0,
     ) -> None:
         self._http_get = http_get or default_http_get
         self._openalex_email = openalex_email or os.environ.get("OPENALEX_EMAIL")
+        self._openalex_api_key = openalex_api_key or os.environ.get("OPENALEX_API_KEY")
         self._crossref_mailto = crossref_mailto or os.environ.get("CROSSREF_MAILTO")
         self._timeout_s = timeout_s
 
@@ -132,6 +134,8 @@ class LiteratureClient:
         }
         if self._openalex_email:
             params["mailto"] = self._openalex_email
+        if self._openalex_api_key:
+            params["api_key"] = self._openalex_api_key.strip()
         headers = {"User-Agent": "ResearchGrid/0.1"}
 
         status, data = self._http_get(self.openalex_url, headers, params, self._timeout_s)

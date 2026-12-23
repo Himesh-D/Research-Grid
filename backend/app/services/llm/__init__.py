@@ -22,14 +22,15 @@ from .factory import (
     create_llm_client,
     create_provider,
     get_configured_providers_summary,
+    reset_provider_telemetry,
 )
-from .providers import AnthropicProvider, GroqProvider, OllamaProvider, OpenAIProvider
+from .providers import GeminiProvider, GroqProvider, OllamaProvider
 
 __all__ = [
     "SUPPORTED_PROVIDERS",
-    "AnthropicProvider",
     "BaseHTTPJSONProvider",
     "FailoverLLMProvider",
+    "GeminiProvider",
     "GroqProvider",
     "HTTPPostFn",
     "HTTPResponse",
@@ -42,11 +43,11 @@ __all__ = [
     "LLMSchemaValidationError",
     "LLMTransientError",
     "OllamaProvider",
-    "OpenAIProvider",
     "StructuredLLMResult",
     "build_schema_instruction",
     "create_llm_client",
     "create_provider",
     "extract_json_object",
     "get_configured_providers_summary",
+    "reset_provider_telemetry",
 ]

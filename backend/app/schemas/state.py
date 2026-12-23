@@ -20,7 +20,10 @@ from .base import CanonicalModel, new_uuid, utc_now_iso
 from .envelopes import (
     ErrorRecord,
     ExecutionEvent,
+    FailureRecord,
     LLMMetadata,
+    RecoveryAttempt,
+    RecoveryBudget,
     ReproducibilityMeta,
     WarningRecord,
 )
@@ -84,6 +87,9 @@ class ResearchState(CanonicalModel):
     execution_history: list[ExecutionEvent] = Field(default_factory=list)
     errors: list[ErrorRecord] = Field(default_factory=list)
     warnings: list[WarningRecord] = Field(default_factory=list)
+    failure_records: list[FailureRecord] = Field(default_factory=list)
+    recovery_attempts: list[RecoveryAttempt] = Field(default_factory=list)
+    recovery_budget: RecoveryBudget = Field(default_factory=RecoveryBudget)
     llm_metadata: list[LLMMetadata] = Field(default_factory=list)
     reproducibility: ReproducibilityMeta = Field(default_factory=ReproducibilityMeta)
 
@@ -99,6 +105,7 @@ def create_initial_state(
     session_id: str | None = None,
     user_context: str | None = None,
     dataset_ref: str | None = None,
+    dataset_profile: DatasetProfile | None = None,
     max_revisions: int = 2,
 ) -> ResearchState:
     """Create a validated initial ResearchState for a new research session."""
@@ -109,9 +116,12 @@ def create_initial_state(
         user_context=user_context,
         dataset_ref=dataset_ref,
         dataset_source_type=dataset_source_type,
+        dataset_profile=dataset_profile,
         max_revisions=max_revisions,
         reproducibility=ReproducibilityMeta(
-            is_synthetic=(dataset_source_type == DatasetSourceType.SYNTHETIC)
+            dataset_sha256=dataset_profile.sha256_hash if dataset_profile else None,
+            column_names=[c.name for c in dataset_profile.columns] if dataset_profile else [],
+            is_synthetic=(dataset_source_type == DatasetSourceType.SYNTHETIC),
         ),
         created_at=now,
         updated_at=now,

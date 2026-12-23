@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -46,6 +47,7 @@ import {
 } from "@/lib/datasetParser";
 import { loadResearchDraft, saveResearchDraft } from "@/lib/draftStorage";
 import { cn, formatBytes } from "@/lib/utils";
+import { SelectDropdown } from "@/components/ui/SelectDropdown";
 import type {
   AnalysisPlanConfig,
   LiteratureScopeConfig,
@@ -104,6 +106,7 @@ function FieldErrorText({ message }: { message?: string | null }) {
 }
 
 export default function NewResearchPage() {
+  const router = useRouter();
   // 01 Question and Domain
   const [title, setTitle] = useState("");
   const [studyType, setStudyType] = useState<StudyType | "">("");
@@ -570,6 +573,58 @@ export default function NewResearchPage() {
     }
   }
 
+  async function handleReviewAndNavigate() {
+    if (isSubmitting || !allRequiredReady || !studyType) return;
+
+    setIsSubmitting(true);
+    setSubmitError(null);
+    setSavedOnlyState(null);
+
+    try {
+      let datasetId: string | null = null;
+      if (uploadOwnData && tabularFile) {
+        const uploaded = await uploadTabularDataset(
+          tabularFile,
+          datasetPreview?.selectedSheet
+        );
+        datasetId = uploaded.dataset_id;
+      }
+
+      const alphaNum = Number.parseFloat(analysisPlan.significanceLevel);
+      const validAlpha =
+        Number.isFinite(alphaNum) && alphaNum > 0 && alphaNum < 1 ? alphaNum : 0.05;
+
+      const created = await createResearchSession({
+        title: title.trim(),
+        study_type: studyType,
+        research_question: question.trim(),
+        domain: resolvedDomain,
+        objectives: cleanedObjectives,
+        user_context: instructions.trim() ? instructions.trim() : null,
+        dataset_id: datasetId,
+        selected_sheet: datasetPreview?.selectedSheet ?? null,
+        reference_document_ids: [],
+        variables: uploadOwnData ? serializeVariablesForApi(studyType, variables) : null,
+        literature_scope: serializeLiteratureScopeForApi(literatureScope),
+        analysis_plan: {
+          significance_level: validAlpha,
+          tail_mode: analysisPlan.tailMode,
+          missing_values: analysisPlan.missingValues,
+          multiple_comparison: analysisPlan.multipleComparison,
+        },
+      });
+
+      router.push(`/workspace?sessionId=${encodeURIComponent(created.session_id)}`);
+    } catch (err) {
+      setSubmitError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not create research session. Your form inputs have been retained."
+      );
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleConfirmAndStart() {
     if (isSubmitting || !allRequiredReady || !studyType) return;
 
@@ -662,7 +717,7 @@ export default function NewResearchPage() {
     <div className="space-y-6">
       {/* Page Header */}
       <div>
-        <h1 className="text-[24px] font-semibold tracking-tight text-[var(--rg-text-primary)]">
+        <h1 className="rg-page-title text-[var(--rg-text-primary)]">
           New Research
         </h1>
         <p className="mt-1 text-[13.5px] text-[var(--rg-text-secondary)]">
@@ -674,13 +729,16 @@ export default function NewResearchPage() {
       {/* Main Two-Column Layout */}
       <div className="grid items-start gap-6 lg:grid-cols-12">
         {/* Left: Numbered Sections 01–04 */}
-        <div className="space-y-5 lg:col-span-8">
+        <div className="rg-stagger space-y-5 lg:col-span-8">
           {/* ===================================================
               01 QUESTION AND DOMAIN
               =================================================== */}
           <section
             aria-labelledby="section-01-heading"
-            className="rg-surface-card rounded-xl p-6"
+            className={cn(
+              "rg-surface-card relative rounded-xl p-6",
+              studyTypeOpen || domainOpen ? "z-40" : "z-20"
+            )}
           >
             <div className="mb-4 flex items-center gap-2.5">
               <span className="inline-flex h-6 items-center rounded-lg border border-[var(--rg-border)] bg-[var(--rg-surface-subtle)] px-2 font-mono text-[11px] font-semibold text-[var(--rg-accent)]">
@@ -759,11 +817,11 @@ export default function NewResearchPage() {
                       <motion.ul
                         role="listbox"
                         aria-label="Study type"
-                        initial={{ opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 4 }}
-                        transition={{ duration: 0.15 }}
-                        className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-xl border border-[var(--rg-input-border)] bg-[var(--rg-input-bg)] p-1.5 shadow-xl"
+                        initial={{ opacity: 0, y: -4, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -3, scale: 0.99 }}
+                        transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
+                        className="absolute left-0 right-0 z-50 mt-1.5 overflow-hidden rounded-[8px] border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)]"
                       >
                         {STUDY_TYPES.map((opt) => {
                           const isSelected = studyType === opt;
@@ -776,10 +834,10 @@ export default function NewResearchPage() {
                                   setStudyTypeOpen(false);
                                 }}
                                 className={cn(
-                                  "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-[13px] transition-colors",
+                                  "flex w-full items-center justify-between rounded-[5px] px-2.5 py-2 text-left text-[13px] transition-colors",
                                   isSelected
-                                    ? "border-[var(--rg-option-selected-border)] bg-[var(--rg-option-selected-bg)] font-semibold text-[var(--rg-input-text)]"
-                                    : "border-transparent text-[var(--rg-input-text)] hover:bg-[var(--rg-surface-subtle)]"
+                                    ? "bg-[var(--rg-accent-soft)] font-semibold text-[var(--rg-text)]"
+                                    : "text-[var(--rg-text)] hover:bg-[var(--rg-elevated)]"
                                 )}
                               >
                                 <span>{opt}</span>
@@ -867,15 +925,15 @@ export default function NewResearchPage() {
                 <AnimatePresence>
                   {domainOpen ? (
                     <motion.div
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 4 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-xl border border-[var(--rg-input-border)] bg-[var(--rg-input-bg)] shadow-xl"
+                      initial={{ opacity: 0, y: -4, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -3, scale: 0.99 }}
+                      transition={{ duration: 0.13, ease: [0.22, 1, 0.36, 1] }}
+                      className="absolute left-0 right-0 z-50 mt-1.5 overflow-hidden rounded-[8px] border border-[var(--rg-border-strong)] bg-[var(--rg-surface)] shadow-[0_10px_28px_rgba(0,0,0,0.14)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)]"
                     >
-                      <div className="relative border-b border-[var(--rg-input-border)] p-2">
+                      <div className="relative border-b border-[var(--rg-border)] bg-[var(--rg-elevated)]/40 p-2">
                         <Search
-                          className="pointer-events-none absolute left-4.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--rg-input-placeholder)]"
+                          className="pointer-events-none absolute left-4.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--rg-muted)]"
                           strokeWidth={1.9}
                           aria-hidden="true"
                         />
@@ -892,18 +950,18 @@ export default function NewResearchPage() {
                             setHighlightedIndex(0);
                           }}
                           onKeyDown={handleDomainKeyDown}
-                          placeholder="Search domains…"
-                          className="h-8 w-full rounded-lg border border-[var(--rg-input-border)] bg-[var(--rg-surface-subtle)] pl-8 pr-3 text-[12.5px] text-[var(--rg-input-text)] placeholder:text-[var(--rg-input-placeholder)] focus:border-[var(--rg-input-focus)] focus:outline-none"
+                          placeholder="Search domains..."
+                          className="h-8 w-full rounded-[5px] border border-[var(--rg-border)] bg-[var(--rg-surface)] pl-8 pr-3 text-[12.5px] text-[var(--rg-text)] placeholder:text-[var(--rg-muted)] focus:border-[var(--rg-accent)] focus:outline-none"
                         />
                       </div>
 
                       <ul
                         role="listbox"
                         aria-label="Research domains"
-                        className="max-h-56 overflow-y-auto p-1.5"
+                        className="max-h-60 overflow-y-auto p-1"
                       >
                         {filteredDomains.length === 0 ? (
-                          <li className="px-3 py-2 text-[12px] text-[var(--rg-text-tertiary)]">
+                          <li className="px-3 py-2.5 text-[12px] text-[var(--rg-muted)]">
                             No matching domains. Choose &ldquo;Other&rdquo; to enter
                             a custom domain.
                           </li>
@@ -918,12 +976,12 @@ export default function NewResearchPage() {
                                   onClick={() => handleDomainSelect(opt)}
                                   onMouseEnter={() => setHighlightedIndex(idx)}
                                   className={cn(
-                                    "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-[13px] transition-colors",
+                                    "flex w-full items-center justify-between rounded-[5px] px-2.5 py-2 text-left text-[13px] transition-colors",
                                     isSelected
-                                      ? "border-[var(--rg-option-selected-border)] bg-[var(--rg-option-selected-bg)] font-semibold text-[var(--rg-input-text)]"
+                                      ? "bg-[var(--rg-accent-soft)] font-semibold text-[var(--rg-text)]"
                                       : isHighlighted
-                                        ? "border-transparent bg-[var(--rg-surface-subtle)] text-[var(--rg-input-text)]"
-                                        : "border-transparent text-[var(--rg-input-text)]"
+                                        ? "bg-[var(--rg-elevated)] text-[var(--rg-text)]"
+                                        : "text-[var(--rg-text)]"
                                   )}
                                 >
                                   <span>{opt}</span>
@@ -1181,18 +1239,16 @@ export default function NewResearchPage() {
                         >
                           Sheet:
                         </label>
-                        <select
+                        <SelectDropdown
                           id="xlsx-sheet-select"
+                          size="sm"
                           value={datasetPreview.selectedSheet ?? ""}
-                          onChange={(e) => void handleSheetChange(e.target.value)}
-                          className="rounded-lg border border-[var(--rg-input-border)] bg-[var(--rg-surface-subtle)] px-2.5 py-1 text-[12px] text-[var(--rg-input-text)] focus:border-[var(--rg-input-focus)] focus:outline-none"
-                        >
-                          {datasetPreview.sheetNames.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => void handleSheetChange(val)}
+                          options={datasetPreview.sheetNames.map((s) => ({
+                            value: s,
+                            label: s,
+                          }))}
+                        />
                       </div>
                     ) : null}
 
@@ -1364,28 +1420,25 @@ export default function NewResearchPage() {
                               Outcome{" "}
                               <span style={{ color: "var(--rg-status-failed-text)" }}>*</span>
                             </label>
-                            <select
+                            <SelectDropdown
                               id="comp-outcome"
+                              size="lg"
+                              fullWidth
                               value={variables.outcomeVar}
-                              onChange={(e) =>
-                                assignSingleRole("outcomeVar", e.target.value)
-                              }
-                              className={inputClass}
-                            >
-                              <option value="">Select outcome column…</option>
-                              {availableColumns.map((c) => (
-                                <option
-                                  key={c.name}
-                                  value={c.name}
-                                  disabled={
+                              onChange={(val) => assignSingleRole("outcomeVar", val)}
+                              placeholder="Select outcome column..."
+                              options={[
+                                { value: "", label: "Select outcome column..." },
+                                ...availableColumns.map((c) => ({
+                                  value: c.name,
+                                  label: c.name,
+                                  badge: c.detectedType,
+                                  disabled:
                                     variables.groupingVar === c.name ||
-                                    variables.controlVars.includes(c.name)
-                                  }
-                                >
-                                  {c.name} ({c.detectedType})
-                                </option>
-                              ))}
-                            </select>
+                                    variables.controlVars.includes(c.name),
+                                })),
+                              ]}
+                            />
                           </div>
 
                           <div>
@@ -1396,28 +1449,25 @@ export default function NewResearchPage() {
                               Grouping variable{" "}
                               <span style={{ color: "var(--rg-status-failed-text)" }}>*</span>
                             </label>
-                            <select
+                            <SelectDropdown
                               id="comp-grouping"
+                              size="lg"
+                              fullWidth
                               value={variables.groupingVar}
-                              onChange={(e) =>
-                                assignSingleRole("groupingVar", e.target.value)
-                              }
-                              className={inputClass}
-                            >
-                              <option value="">Select grouping column…</option>
-                              {availableColumns.map((c) => (
-                                <option
-                                  key={c.name}
-                                  value={c.name}
-                                  disabled={
+                              onChange={(val) => assignSingleRole("groupingVar", val)}
+                              placeholder="Select grouping column..."
+                              options={[
+                                { value: "", label: "Select grouping column..." },
+                                ...availableColumns.map((c) => ({
+                                  value: c.name,
+                                  label: c.name,
+                                  badge: c.detectedType,
+                                  disabled:
                                     variables.outcomeVar === c.name ||
-                                    variables.controlVars.includes(c.name)
-                                  }
-                                >
-                                  {c.name} ({c.detectedType})
-                                </option>
-                              ))}
-                            </select>
+                                    variables.controlVars.includes(c.name),
+                                })),
+                              ]}
+                            />
                           </div>
                         </div>
 
@@ -1463,28 +1513,25 @@ export default function NewResearchPage() {
                             Outcome{" "}
                             <span style={{ color: "var(--rg-status-failed-text)" }}>*</span>
                           </label>
-                          <select
+                          <SelectDropdown
                             id="pred-outcome"
+                            size="lg"
+                            fullWidth
                             value={variables.outcomeVar}
-                            onChange={(e) =>
-                              assignSingleRole("outcomeVar", e.target.value)
-                            }
-                            className={inputClass}
-                          >
-                            <option value="">Select outcome column…</option>
-                            {availableColumns.map((c) => (
-                              <option
-                                key={c.name}
-                                value={c.name}
-                                disabled={
+                            onChange={(val) => assignSingleRole("outcomeVar", val)}
+                            placeholder="Select outcome column..."
+                            options={[
+                              { value: "", label: "Select outcome column..." },
+                              ...availableColumns.map((c) => ({
+                                value: c.name,
+                                label: c.name,
+                                badge: c.detectedType,
+                                disabled:
                                   variables.predictorVars.includes(c.name) ||
-                                  variables.controlVars.includes(c.name)
-                                }
-                              >
-                                {c.name} ({c.detectedType})
-                              </option>
-                            ))}
-                          </select>
+                                  variables.controlVars.includes(c.name),
+                              })),
+                            ]}
+                          />
                         </div>
 
                         <div>
@@ -1761,20 +1808,27 @@ export default function NewResearchPage() {
                       >
                         Hypothesis test tail
                       </label>
-                      <select
+                      <SelectDropdown<TailMode>
                         id="tail-mode"
+                        size="lg"
+                        fullWidth
                         value={analysisPlan.tailMode}
-                        onChange={(e) =>
-                          setAnalysisPlan((prev) => ({
-                            ...prev,
-                            tailMode: e.target.value as TailMode,
-                          }))
+                        onChange={(val) =>
+                          setAnalysisPlan((prev) => ({ ...prev, tailMode: val }))
                         }
-                        className={inputClass}
-                      >
-                        <option value="two-tailed">two-tailed</option>
-                        <option value="one-tailed">one-tailed</option>
-                      </select>
+                        options={[
+                          {
+                            value: "two-tailed",
+                            label: "Two-tailed",
+                            description: "Tests difference in either direction",
+                          },
+                          {
+                            value: "one-tailed",
+                            label: "One-tailed",
+                            description: "Tests a directional effect",
+                          },
+                        ]}
+                      />
                     </div>
 
                     <div>
@@ -1784,20 +1838,27 @@ export default function NewResearchPage() {
                       >
                         Missing values
                       </label>
-                      <select
+                      <SelectDropdown<MissingValueStrategy>
                         id="missing-values-strategy"
+                        size="lg"
+                        fullWidth
                         value={analysisPlan.missingValues}
-                        onChange={(e) =>
-                          setAnalysisPlan((prev) => ({
-                            ...prev,
-                            missingValues: e.target.value as MissingValueStrategy,
-                          }))
+                        onChange={(val) =>
+                          setAnalysisPlan((prev) => ({ ...prev, missingValues: val }))
                         }
-                        className={inputClass}
-                      >
-                        <option value="drop rows">drop rows</option>
-                        <option value="median/mode impute">median/mode impute</option>
-                      </select>
+                        options={[
+                          {
+                            value: "drop rows",
+                            label: "Drop rows",
+                            description: "Complete-case listwise deletion",
+                          },
+                          {
+                            value: "median/mode impute",
+                            label: "Median / mode impute",
+                            description: "Fill missing values conservatively",
+                          },
+                        ]}
+                      />
                     </div>
 
                     <div>
@@ -1807,23 +1868,40 @@ export default function NewResearchPage() {
                       >
                         Multiple-comparison correction
                       </label>
-                      <select
+                      <SelectDropdown<MultipleComparisonMethod>
                         id="multiple-comparison"
+                        size="lg"
+                        fullWidth
                         value={analysisPlan.multipleComparison}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setAnalysisPlan((prev) => ({
                             ...prev,
-                            multipleComparison: e.target
-                              .value as MultipleComparisonMethod,
+                            multipleComparison: val,
                           }))
                         }
-                        className={inputClass}
-                      >
-                        <option value="Benjamini-Hochberg">Benjamini-Hochberg</option>
-                        <option value="Bonferroni">Bonferroni</option>
-                        <option value="Holm">Holm</option>
-                        <option value="none">none</option>
-                      </select>
+                        options={[
+                          {
+                            value: "Benjamini-Hochberg",
+                            label: "Benjamini-Hochberg",
+                            description: "False discovery rate control",
+                          },
+                          {
+                            value: "Bonferroni",
+                            label: "Bonferroni",
+                            description: "Conservative family-wise control",
+                          },
+                          {
+                            value: "Holm",
+                            label: "Holm",
+                            description: "Step-down family-wise control",
+                          },
+                          {
+                            value: "none",
+                            label: "None",
+                            description: "No p-value adjustment",
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
                 ) : null}
@@ -1953,19 +2031,33 @@ export default function NewResearchPage() {
               </p>
             ) : null}
 
+            {submitError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"
+              >
+                {submitError}
+              </p>
+            ) : null}
+
             <div className="mt-5 space-y-2.5">
               <button
                 type="button"
-                disabled={!allRequiredReady}
-                onClick={() => {
-                  setSubmitError(null);
-                  setSavedOnlyState(null);
-                  setReviewOpen(true);
-                }}
-                className="rg-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)] focus-visible:ring-offset-2"
+                disabled={!allRequiredReady || isSubmitting}
+                onClick={() => void handleReviewAndNavigate()}
+                className="rg-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-5 text-[13.5px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--rg-accent)] focus-visible:ring-offset-2 disabled:opacity-60"
               >
-                Review research
-                <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Preparing Workspace…
+                  </>
+                ) : (
+                  <>
+                    Review research
+                    <ArrowRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                  </>
+                )}
               </button>
 
               <button
