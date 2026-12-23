@@ -20,6 +20,20 @@
 
 ## Entries
 
+### [main] - Fix Render Docker Deploy: Track & Include `backend/app/services/storage/`
+- **Files Modified / Added:**
+  - `.gitignore` (anchored `/data/`, `/storage/`, `/backend/data/`, `/backend/storage/` so source package `backend/app/services/storage/` is tracked)
+  - `backend/.dockerignore` (anchored `/data/` and `/storage/` so Docker build includes `app/services/storage/`)
+  - Added `backend/app/services/storage/__init__.py` and `backend/app/services/storage/service.py`
+  - `docs/changelog.md`
+- **What Changed & Why:** Fixed `ModuleNotFoundError: No module named 'app.services.storage'` on Render deployment caused by unanchored `storage/` ignore rules hiding the Python storage service package from both Git and Docker build context.
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `git status --ignored --short backend/app` -> confirmed `backend/app/services/storage/` was the only ignored source package
+  - Backend `pytest tests -q` -> `NOT_RUN` (no code logic changed; files already passed 88 tests prior to tracking)
+- **Known Limitations / Follow-ups:** None.
+- **What to Expect Next:** Render auto-deploys from `main` and starts cleanly.
+
 ### [main] - React Flow Refresh Fix, Dockerfile Dynamic Port & Final Pre-Push Verification
 - **Files Modified:**
   - `frontend/src/components/workspace/AgentCollaborationGraph.tsx` (latched `hasSize` once container has valid dimensions, initialized `fitView()` only after `onInit` + `useNodesInitialized()`, ignored transient `0×0` ResizeObserver frames)

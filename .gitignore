@@ -31,10 +31,10 @@ venv/
 *.db-shm
 *.sqlite
 *.sqlite3
-data/
-storage/
-backend/data/
-backend/storage/
+/data/
+/storage/
+/backend/data/
+/backend/storage/
 datasets/*/*
 !datasets/*/.gitkeep
 reports/*
