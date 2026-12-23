@@ -4,7 +4,7 @@
 **Application Name:** Research Grid
 **Program:** NASSCOM Generative AI Global Certification (Five-Member Team Project)
 **Status:** Phase 1 — Foundation and Documentation
-**Source of Truth:** This document is the authoritative source for product requirements, official certification objectives, targeted skills, scope boundaries, and acceptance criteria. Team names & automated branch/onboarding rules live in [TEAM.md](TEAM.md), technical contracts in [architecture.md](architecture.md), UI/UX specifications in [design.md](design.md), mandatory engineering rules in [rules.md](rules.md), task ownership in [phases.md](phases.md), and concise session context in [context.md](context.md).
+**Source of Truth:** This document is the authoritative source for product requirements, official certification objectives, targeted skills, scope boundaries, and acceptance criteria. Technical contracts live in [architecture.md](architecture.md), UI/UX specifications in [design.md](design.md), mandatory engineering rules in [rules.md](rules.md), the Backend/Frontend task register in [phases.md](phases.md), and concise session context in [context.md](context.md).
 
 ---
 

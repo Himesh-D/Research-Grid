@@ -2,8 +2,8 @@
 
 **Project:** AI-Powered Scientific Research Automation and Multi-Agent Collaboration Platform
 **Application Name:** Research Grid
-**Status:** Phase 1 — Initial UI Foundation Baseline
-**Owner:** Member 4 (Jyothi Prakash — Frontend and UI/UX Engineer; see [TEAM.md](TEAM.md)) — building on the shared Phase 1 foundation. *(Note: UI labels intentionally retain `Member 1`–`Member 5` until approved.)*
+**Status:** Phase 1+ — UI Foundation & Active Frontend Development
+**Track:** Frontend (`frontend/`) — see [phases.md](phases.md).
 
 ---
 

@@ -64,32 +64,20 @@ Pull requests that omit pre-push change documentation must be returned for revis
 
 ---
 
-## 4. Team Ownership & Review Rules **[MANDATORY]**
+## 4. Contract Change & Review Rules **[MANDATORY]**
 
-- Every module has **one accountable owner** (single source of truth in [TEAM.md](TEAM.md); task register in [phases.md](phases.md)).
-- Keep team member names centralized in `TEAM.md` to avoid merge conflicts across documents. Do not modify application UI labels with member names unless explicitly approved.
-- Do not modify another member's owned module without coordinating with the owner first.
-- Changes to shared contracts (`backend/app/schemas/`, `ResearchState`, REST/SSE payloads, SQLite schema, `frontend/src/types/`) require **Member 1 (Himesh)** approval plus affected consumer review.
-- **No self-merged PRs:** A reviewer must not be the sole author of the code they review.
+- Work is tracked across two clean tracks in [phases.md](phases.md): **Backend (`backend/`)** and **Frontend (`frontend/`)**.
+- Changes to shared contracts (`backend/app/schemas/`, `ResearchState`, REST/SSE payloads, SQLite schema, `frontend/src/types/`) must keep both backend and frontend synchronized and tested.
 
 ---
 
 ## 5. Git Collaboration Rules **[MANDATORY]**
 
-- `main` is the stable baseline branch. Protect `main` once the initial baseline is pushed.
-- Feature branches are created from the approved `main` commit (canonical mapping in [TEAM.md](TEAM.md)):
-  - `feature/orchestration` (Member 1 — Himesh)
-  - `feature/statistics` (Member 2 — Chandu)
-  - `feature/literature-report` (Member 3 — Abhinav)
-  - `feature/frontend` (Member 4 — Jyothi Prakash)
-  - `feature/backend` (Member 5 — Charan)
-- **Explicit branch switching & upstream merges:** When a member works with an AI assistant after cloning the repo, the assistant must explicitly switch to that member's assigned feature branch and merge required upstream branches (`main` and any unmerged prerequisite branch listed in `TEAM.md` Section 2) into it—always announcing every switch/merge, never discarding uncommitted changes, and stopping immediately if merge conflicts occur.
-- **Milestone-based merges (no big-bang end-of-project merges):** Merge small, reviewed milestones into `main` (starting with `ORCH-01` once approved) rather than holding all 5 branches until the end of the project. After each milestone lands on `main`, team members sync with `git merge origin/main` into their feature branch.
-- **Recommended merge order when integrating dependent milestones:** (1) `feature/orchestration` (`ORCH-01`, `ORCH-02`, agents) → (2) `feature/statistics` & `feature/literature-report` (parallel) → (3) `feature/orchestration` (`ORCH-06` compiled LangGraph) → (4) `feature/backend` (FastAPI, SQLite, SSE) → (5) `feature/frontend` (live wiring).
-- Keep commits focused and descriptive (e.g., `feat(statistics): add OLS regression with HC3 option`).
-- Run relevant tests locally before opening a PR.
-- Synchronize feature branches with `main` cleanly; avoid force-pushing shared branches without approval.
-- Use temporary integration branches only when dependent changes require combined testing.
+- **`main` is the active primary branch.** All prior feature branches have been merged into `main` and pruned locally and remotely.
+- When using a short-lived task branch, merge back into `main` promptly after verification and prune the merged branch safely (`git branch -d`).
+- Keep commits focused and descriptive (e.g., `feat(backend): add SQLite repository layer (DB-01)`).
+- Always run relevant tests locally before committing or pushing.
+- Avoid force-pushing shared history.
 - **Never commit** `.env`, API keys, SQLite `.db` files, raw uploaded datasets, generated reports, `node_modules/`, `.next/`, or `__pycache__/`.
 
 ---

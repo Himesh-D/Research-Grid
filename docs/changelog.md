@@ -20,6 +20,19 @@
 
 ## Entries
 
+### [main] — Docs Cleanup — Remove Team Protocol/Names & Split Tasks into Backend / Frontend
+- **Files Created / Modified / Deleted:**
+  - Deleted: `TEAM.md`
+  - Modified: `AGENTS.md`, `README.md`, `rules.md`, `context.md`, `phases.md`, `PRD.md`, `architecture.md`, `design.md`, `docs/changelog.md`
+- **What Changed & Why:** Removed the 5-member team onboarding protocol, branch-mapping table, and personal names from active project documentation. Reorganized `phases.md` into clean **Backend (`backend/`)**, **Frontend (`frontend/`)**, and **Integration & Validation** tracks reflecting the single-branch `main` workflow. Confirmed via `git ls-remote --heads origin` that only `refs/heads/main` remains on the remote repository (all 5 feature branches pruned).
+- **Contracts / Env / Dependency Changes:** None.
+- **Tests Executed:**
+  - `git ls-remote --heads origin` → `PASS` (only `refs/heads/main` exists remotely)
+  - Code tests → `NOT_RUN` (documentation-only update; `44/44` backend tests previously passed on `main` at `6a783f4`)
+- **Known Limitations / Follow-ups:**
+  - `framer-motion` `15.0.3` still shows `TS7016` during `frontend` `typecheck`.
+- **What to Expect Next:** Begin remaining Backend tasks on `main` starting with **`ORCH-06`** (orchestrator workflow assembly), `DB-01`/`02`, and `API-01`.
+
 ### [feature/literature-report] — `LIT-01`–`LIT-03`, `REPORT-01`–`REPORT-02` — Literature Client, Citation Registry, 16-Section Renderer & Agents
 - **Author:** Implemented by Member 1 (Himesh, Project Owner) for Member 3 (Abhinav) review
 - **Files Created / Modified:**

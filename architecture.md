@@ -2,7 +2,7 @@
 
 **Project:** AI-Powered Scientific Research Automation and Multi-Agent Collaboration Platform
 **Status:** Phase 1 — Design Baseline (Intended Target Architecture vs. Current Initial State)
-**Source of Truth:** This document defines the canonical three-tier architecture, repository layout, `ResearchState`, agent I/O contracts, LLM provider abstraction, SQLite schema, REST API endpoints, SSE event contracts, and Docker deployment design. Real team member names, branch mappings, and cross-branch merge dependencies are maintained centrally in [TEAM.md](TEAM.md) to avoid merge conflicts.
+**Source of Truth:** This document defines the canonical three-tier architecture, repository layout, `ResearchState`, agent I/O contracts, LLM provider abstraction, SQLite schema, REST API endpoints, SSE event contracts, and Docker deployment design. Tracked Backend/Frontend task status lives in [phases.md](phases.md).
 
 > **Important Distinction:** Only the **Phase 1 basic frontend UI foundation** and documentation are implemented right now. All backend modules, FastAPI endpoints, LangGraph orchestration, SQLite tables, live SSE streaming, and agent implementations documented below are **planned target contracts** for Phases 2–5.
 
